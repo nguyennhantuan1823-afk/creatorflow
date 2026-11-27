@@ -1,4 +1,5 @@
 """Lớp dữ liệu: SQLite + các hàm thao tác. Mọi trang trong app đều đọc/ghi qua file này."""
+import os
 import sqlite3
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -9,6 +10,26 @@ from pathlib import Path
 
 DB_PATH = Path(__file__).parent / "creatorflow.db"
 SESSION_DIR = Path(tempfile.gettempdir()) / "creatorflow_sessions"
+
+
+def _default_data_dir():
+    env = os.environ.get("CREATORFLOW_DATA_DIR")
+    if env:
+        return Path(env)
+    here = Path(__file__).resolve().parent
+    if str(here).startswith("/mount/src"):  # Streamlit Cloud: thư mục mã nguồn có thể chỉ đọc
+        return Path(tempfile.gettempdir()) / "creatorflow_data"
+    return here / "data"
+
+
+DATA_DIR = _default_data_dir()
+
+
+def user_db_path(uid):
+    """Mỗi tài khoản một CSDL riêng; đường dẫn chỉ dựng từ số nguyên id, không dùng chuỗi người dùng nhập."""
+    d = DATA_DIR / "users"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / f"{int(uid)}.db"
 
 # Mỗi luồng (mỗi người truy cập) có thể trỏ tới CSDL riêng của mình
 _PATH = ContextVar("creatorflow_db_path", default=None)
@@ -155,9 +176,6 @@ def today():
 def init_db():
     with conn() as c:
         c.executescript(SCHEMA)
-        n = c.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
-    if n == 0:
-        seed_sample()
 
 
 def reset_all(with_sample=True):

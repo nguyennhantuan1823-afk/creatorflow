@@ -54,6 +54,31 @@ CSS = """
 [data-testid="stSidebar"] .stRadio label{padding:6px 2px;font-size:1rem}
 div[data-testid="stMetric"]{background:rgba(128,128,128,.055);border-radius:12px;padding:10px 14px;border:1px solid rgba(128,128,128,.22)}
 button[kind="primary"]{font-weight:700}
+[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"],[data-testid="collapsedControl"]{display:none !important}
+.cf-logo{font-weight:800;font-size:1.2rem;letter-spacing:-.3px;padding-top:4px}
+.cf-logo i{display:inline-block;width:11px;height:11px;border-radius:50%;background:#2450e6;margin-right:9px}
+.cf-hello{text-align:right;font-size:.98rem;padding-top:6px}
+.cf-big{font-size:clamp(2.2rem,5vw,3.4rem);font-weight:800;line-height:1.08;letter-spacing:-1.2px;margin:46px 0 16px}
+.cf-lead{font-size:1.1rem;opacity:.7;max-width:34ch;margin:0 0 22px;line-height:1.55}
+.cf-points{list-style:none;padding:0;margin:0;font-size:1rem;opacity:.85}
+.cf-points li{margin:8px 0}.cf-points li:before{content:"✓";color:#059669;font-weight:800;margin-right:10px}
+.cf-guest{display:inline-block;background:rgba(245,158,11,.15);color:#b45309;border-radius:99px;padding:2px 10px;font-size:.78rem;font-weight:700;margin-left:8px}
+.cf-empty{text-align:center;padding:28px 10px}
+.cf-empty .t{font-size:1.25rem;font-weight:800;margin-bottom:4px}.cf-empty .s{opacity:.65;margin-bottom:14px}
+[data-testid="stRadioGroup"]{gap:6px;flex-wrap:wrap}
+label[data-testid="stRadioOption"]{padding:7px 16px;border:1px solid rgba(128,128,128,.3);border-radius:999px;margin:0;cursor:pointer}
+label[data-testid="stRadioOption"]>div>div:first-child{display:none}
+label[data-testid="stRadioOption"][data-selected="true"]{background:#2450e6;border-color:#2450e6}
+label[data-testid="stRadioOption"][data-selected="true"] p{color:#fff;font-weight:700}
+label[data-testid="stRadioOption"] p{font-size:.95rem;margin:0}
+[data-testid="stToolbar"]{display:none}
+button[kind^="primary"],button[data-testid^="stBaseButton-primary"]{background-color:#2450e6 !important;border-color:#2450e6 !important;color:#fff !important}
+button[kind^="primary"]:hover,button[data-testid^="stBaseButton-primary"]:hover{filter:brightness(1.1)}
+button[data-variant="segmented_control"][data-selected="true"]{background:rgba(36,80,230,.14) !important;border-color:#2450e6 !important}
+button[data-variant="segmented_control"][data-selected="true"] p{color:#2450e6 !important;font-weight:700}
+[data-testid="stTab"][data-selected="true"],[data-testid="stTab"][data-selected="true"] p{color:#2450e6 !important}
+.react-aria-SelectionIndicator{background-color:#2450e6 !important}
+.cf-top{border-bottom:1px solid rgba(128,128,128,.22);padding-bottom:10px;margin-bottom:14px}
 </style>
 """
 
@@ -62,8 +87,9 @@ def inject_css():
     st.markdown(CSS, unsafe_allow_html=True)
 
 
-def hero(icon, title, subtitle):
-    st.markdown(f'<div class="cf-head"><div class="t">{title}</div><div class="s">{subtitle}</div></div>',
+def hero(icon, title, subtitle=""):
+    sub = f'<div class="s">{subtitle}</div>' if subtitle else ""
+    st.markdown(f'<div class="cf-head" style="margin-bottom:{"16px" if subtitle else "6px"}"><div class="t">{title}</div>{sub}</div>',
                 unsafe_allow_html=True)
 
 
@@ -72,15 +98,16 @@ def section(title, sub=""):
                 unsafe_allow_html=True)
 
 
-def kpi(col, label, value, hint="", color=None, delta=None):
-    """Thẻ số liệu trung tính; chỉ xanh (tiền đã về) hoặc đỏ (trễ hạn) được tô màu."""
+def kpi(col, label, value, hint="", color=None, delta=None, tip=""):
+    """Thẻ số liệu trung tính; chỉ xanh (tiền đã về) hoặc đỏ (trễ hạn) được tô màu. tip = giải thích khi rê chuột."""
     tone = "good" if color == "#10b981" else "bad" if color == "#ef4444" else ""
     d = ""
     if delta is not None:
         cls = "cf-up" if delta >= 0 else "cf-down"
         d = f'<div class="{cls}">{"▲" if delta >= 0 else "▼"} {abs(delta):.1f}% so với kỳ trước</div>'
-    col.markdown(f'<div class="cf-card {tone}"><div class="l">{label}</div><div class="v">{value}</div>'
-                 f'<div class="h">{hint}</div>{d}</div>', unsafe_allow_html=True)
+    h = f'<div class="h">{hint}</div>' if hint else ""
+    col.markdown(f'<div class="cf-card {tone}" title="{tip}"><div class="l">{label}</div><div class="v">{value}</div>'
+                 f'{h}{d}</div>', unsafe_allow_html=True)
 
 
 def pct_change(cur, prev):
@@ -200,27 +227,26 @@ def share_chart(df, metric):
 
 
 # ---------- Bảng ----------
-def income_table(df, key, selectable=False, height=None):
-    """Hiển thị bảng khoản thu: số tiền dạng số (sắp xếp đúng), ngày chuẩn, trạng thái có màu."""
+def income_table(df, key, selectable=False, days_left=False):
+    """Bảng khoản thu gọn: số tiền dạng số (sắp xếp đúng), ngày chuẩn, trạng thái có màu."""
     if df.empty:
         st.info("Chưa có khoản thu nào phù hợp.", icon="📭")
         return None
-    d = pd.DataFrame({
+    data = {
         "Mã": df["code"], "Nguồn": df["source"], "Nội dung": df["title"],
-        "Số tiền (đ)": df["amount"], "Trạng thái": df["status"].map(status_txt),
-        "Đã nhận (đ)": df["received_amount"], "Còn lại (đ)": df["amount"] - df["received_amount"],
+        "Số tiền (đ)": df["amount"], "Còn lại (đ)": df["amount"] - df["received_amount"],
         "Hạn dự kiến": pd.to_datetime(df["expected_pay_date"]),
-        "Ngày phát sinh": pd.to_datetime(df["generated_date"]), "Cách nhập": df["origin"],
-    })
+        "Trạng thái": df["status"].map(status_txt),
+    }
+    if days_left:
+        data["Còn (ngày)"] = (pd.to_datetime(df["expected_pay_date"]) - pd.Timestamp.today().normalize()).dt.days
+    d = pd.DataFrame(data)
     money = st.column_config.NumberColumn(format="localized")
-    cfg = {"Số tiền (đ)": money, "Đã nhận (đ)": money, "Còn lại (đ)": money,
-           "Ngày phát sinh": st.column_config.DateColumn(format="DD/MM/YYYY"),
+    cfg = {"Số tiền (đ)": money, "Còn lại (đ)": money,
            "Hạn dự kiến": st.column_config.DateColumn(format="DD/MM/YYYY"),
            "Mã": st.column_config.TextColumn(width="small"),
            "Trạng thái": st.column_config.TextColumn(width="medium")}
     kw = dict(hide_index=True, column_config=cfg, key=key)
-    if height:
-        kw["height"] = height
     if selectable:
         return st.dataframe(d, on_select="rerun", selection_mode="single-row", **kw)
     st.dataframe(d, **kw)

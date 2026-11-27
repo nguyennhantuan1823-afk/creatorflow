@@ -159,6 +159,21 @@ def _norm(s):
     return "".join(c for c in s if unicodedata.category(c) != "Mn").replace("đ", "d").strip()
 
 
+def parse_pasted(text):
+    """Đọc dữ liệu dán từ Excel / Google Sheets (có dòng tiêu đề, phân tách bằng tab, ; hoặc ,)."""
+    from io import StringIO
+    t = (text or "").strip()
+    if not t:
+        raise ValueError("Chưa có dữ liệu để đọc.")
+    try:
+        df = pd.read_csv(StringIO(t), sep=None, engine="python")
+    except Exception:
+        raise ValueError("Không đọc được dữ liệu. Hãy chọn cả dòng tiêu đề khi sao chép từ bảng tính.")
+    if df.empty or len(df.columns) < 2:
+        raise ValueError("Cần ít nhất 2 cột (có dòng tiêu đề) và 1 dòng dữ liệu.")
+    return df
+
+
 def read_table(uploaded):
     name = uploaded.name.lower()
     if name.endswith((".xlsx", ".xls")):

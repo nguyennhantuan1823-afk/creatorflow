@@ -305,23 +305,26 @@ def page_dashboard():
     kp = sv.kpis(sv.filter_df(df_all, ps, pe, sources)) if ps else None
 
     st.write("")
-    cols = st.columns(5)
-    ui.kpi(cols[0], "Doanh thu phát sinh", vnd(k["generated"]), "Tổng đã ghi nhận", None,
-           ui.pct_change(k["generated"], kp["generated"]) if kp else None,
-           tip="Tổng mọi khoản thu đã ghi nhận (trừ khoản đã hủy)")
-    ui.kpi(cols[1], "Được duyệt", vnd(k["approved"]), "Đã xác nhận sẽ trả",
-           tip="Khoản nền tảng hoặc khách hàng đã xác nhận sẽ thanh toán")
-    ui.kpi(cols[2], "Chờ thanh toán", vnd(k["waiting"]), "Duyệt rồi, chưa về",
-           tip="Phần còn lại của các khoản đã duyệt nhưng tiền chưa về")
-    ui.kpi(cols[3], "Chờ đối soát", vnd(k["unreconciled"]), "Chờ khớp sao kê",
-           tip="Nền tảng báo đã trả nhưng chưa khớp với sao kê ngân hàng")
-    ui.kpi(cols[4], "Đã thực nhận", vnd(k["received"]), "Đã về tài khoản", "#10b981",
-           ui.pct_change(k["received"], kp["received"]) if kp else None,
-           tip="Tiền đã khớp với sao kê ngân hàng. Các số trên là các bước của cùng một dòng tiền, không cộng với nhau.")
+    sp = lambda m: ui.monthly_values(df, sv.metric_value(df, m))
+    top = st.columns([1.05, 1.75], gap="medium")
+    ui.hero_card(top[0], k["received"], k["generated"], k["waiting"], k["overdue"],
+                 ui.pct_change(k["received"], kp["received"]) if kp else None, ui.monthly_values(df, df["received_amount"]))
+    with top[1]:
+        ui.kpi_grid([
+            ("📈", "Doanh thu phát sinh", vnd(k["generated"]), "#4f46e5", "rgba(79,70,229,.14)", sp("Doanh thu phát sinh"),
+             "Tổng mọi khoản thu đã ghi nhận (trừ khoản đã hủy)"),
+            ("✅", "Được duyệt", vnd(k["approved"]), "#0ea5e9", "rgba(14,165,233,.14)", sp("Thu nhập được duyệt"),
+             "Khoản nền tảng hoặc khách hàng đã xác nhận sẽ trả"),
+            ("⏳", "Chờ thanh toán", vnd(k["waiting"]), "#f59e0b", "rgba(245,158,11,.16)", sp("Còn chờ thanh toán"),
+             "Phần còn lại của các khoản đã duyệt nhưng tiền chưa về"),
+            ("🔎", "Chờ đối soát", vnd(k["unreconciled"]), "#14b8a6", "rgba(20,184,166,.16)",
+             ui.monthly_values(df, df["amount"].where(df["status"] == "PAID_UNRECONCILED", 0)),
+             "Nền tảng báo đã trả nhưng chưa khớp với sao kê ngân hàng"),
+        ])
 
-    left, right = st.columns([2.3, 1])
+    left, right = st.columns([2.2, 1], gap="medium")
     with left:
-        ui.section("Biểu đồ thu nhập")
+        ui.section("Thu nhập theo thời gian")
         cc = st.columns([2, 4], vertical_alignment="bottom")
         metric = cc[0].selectbox("Chỉ số", sv.METRICS, key="d_metric")
         group = cc[1].segmented_control("Xem theo", GROUPS, default="Tháng", key="d_group",
@@ -331,6 +334,18 @@ def page_dashboard():
         else:
             ui.main_chart(df, metric, group, "Cột", True)
     with right:
+        ui.section("Cơ cấu nguồn thu")
+        if df.empty:
+            ui.empty_chart_note()
+        else:
+            ui.share_chart(df, metric, " ")
+
+    a, b = st.columns([1.6, 1], gap="medium")
+    with a:
+        ui.section("Sắp đến hạn")
+        ui.upcoming_list(df)
+        st.button("Xem tất cả thanh toán", key="d_all_pay", on_click=go, args=(P_PAY,))
+    with b:
         ui.section("Việc cần làm")
         todo_panel(df_all)
 

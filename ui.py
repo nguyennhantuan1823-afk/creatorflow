@@ -78,6 +78,35 @@ button[data-variant="segmented_control"][data-selected="true"]{background:rgba(3
 button[data-variant="segmented_control"][data-selected="true"] p{color:#2450e6 !important;font-weight:700}
 [data-testid="stTab"][data-selected="true"],[data-testid="stTab"][data-selected="true"] p{color:#2450e6 !important}
 .react-aria-SelectionIndicator{background-color:#2450e6 !important}
+.cf-h{position:relative;overflow:hidden;color:#fff;border-radius:20px;padding:22px 24px;min-height:236px;
+  background:linear-gradient(135deg,#1e3a8a 0%,#2450e6 52%,#7c3aed 100%);box-shadow:0 14px 34px rgba(36,80,230,.28)}
+.cf-h:after{content:"";position:absolute;right:-60px;top:-60px;width:210px;height:210px;border-radius:50%;background:rgba(255,255,255,.09)}
+.cf-h .l{font-size:.92rem;opacity:.85;font-weight:600}
+.cf-h .v{font-size:2.35rem;font-weight:800;letter-spacing:-.8px;line-height:1.15;margin:4px 0 8px}
+.cf-h .chip{display:inline-block;background:rgba(255,255,255,.18);border-radius:99px;padding:2px 11px;font-size:.8rem;font-weight:700;margin-right:6px}
+.cf-h .pbar{height:9px;border-radius:99px;background:rgba(255,255,255,.25);margin:16px 0 6px;overflow:hidden}
+.cf-h .pbar>div{height:100%;border-radius:99px;background:#fff}
+.cf-h .sub{font-size:.84rem;opacity:.88}
+.cf-h .foot{display:flex;gap:18px;margin-top:14px;font-size:.84rem}
+.cf-h .foot b{display:block;font-size:1.02rem}
+.cf-h .sp{position:absolute;right:18px;bottom:16px;opacity:.9}
+.cf-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;min-height:236px}
+.cf-k{position:relative;border:1px solid rgba(128,128,128,.22);border-radius:16px;padding:14px 16px;min-height:110px;
+  background:rgba(128,128,128,.045);box-shadow:0 2px 8px rgba(0,0,0,.04);transition:transform .15s,box-shadow .15s}
+.cf-k:hover{transform:translateY(-2px);box-shadow:0 10px 22px rgba(0,0,0,.1)}
+.cf-k .top{display:flex;align-items:center;gap:9px;font-size:.86rem;font-weight:600;opacity:.88}
+.cf-k .ic{width:30px;height:30px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-size:1rem}
+.cf-k .val{font-size:1.4rem;font-weight:800;margin-top:8px;letter-spacing:-.3px}
+.cf-k .sp{position:absolute;right:12px;bottom:10px}
+.cf-up-row{display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid rgba(128,128,128,.18)}
+.cf-up-row:last-child{border-bottom:0}
+.cf-up-row .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.cf-up-row .m{flex:1;min-width:0;font-size:.93rem}
+.cf-up-row .m .s{font-size:.78rem;opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cf-up-row .r{text-align:right;font-size:.93rem}
+.cf-chip{display:inline-block;border-radius:99px;padding:1px 9px;font-size:.74rem;font-weight:700;margin-left:8px}
+.cf-chip.red{background:rgba(239,68,68,.14);color:#dc2626}.cf-chip.amb{background:rgba(245,158,11,.16);color:#b45309}
+.cf-chip.gry{background:rgba(128,128,128,.16);opacity:.9}
 .cf-top{border-bottom:1px solid rgba(128,128,128,.22);padding-bottom:10px;margin-bottom:14px}
 </style>
 """
@@ -108,6 +137,83 @@ def kpi(col, label, value, hint="", color=None, delta=None, tip=""):
     h = f'<div class="h">{hint}</div>' if hint else ""
     col.markdown(f'<div class="cf-card {tone}" title="{tip}"><div class="l">{label}</div><div class="v">{value}</div>'
                  f'{h}{d}</div>', unsafe_allow_html=True)
+
+
+def sparkline(vals, color="#2450e6", w=104, h=34, uid="a"):
+    """Đường xu hướng mini bằng SVG (không cần thư viện)."""
+    vals = [float(v) for v in vals] or [0.0]
+    if len(vals) == 1:
+        vals = [vals[0], vals[0]]
+    mn, mx = min(vals), max(vals)
+    rng = (mx - mn) or 1.0
+    pts = [(i * (w - 6) / (len(vals) - 1) + 3, h - 5 - ((v - mn) / rng) * (h - 12)) for i, v in enumerate(vals)]
+    if mx == mn:
+        pts = [(x, h / 2) for x, _ in pts]
+    line = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+    area = f"M{pts[0][0]:.1f},{h} L" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + f" L{pts[-1][0]:.1f},{h} Z"
+    gid = f"g{uid}"
+    return (f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}"><defs><linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1">'
+            f'<stop offset="0%" stop-color="{color}" stop-opacity=".35"/><stop offset="100%" stop-color="{color}" stop-opacity="0"/>'
+            f'</linearGradient></defs><path d="{area}" fill="url(#{gid})"/>'
+            f'<polyline points="{line}" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
+            f'<circle cx="{pts[-1][0]:.1f}" cy="{pts[-1][1]:.1f}" r="3" fill="{color}"/></svg>')
+
+
+def monthly_values(df, series, months=8):
+    """Tổng theo tháng (theo ngày phát sinh) của một Series giá trị, dùng cho đường xu hướng mini."""
+    if df.empty:
+        return [0.0]
+    d = pd.DataFrame({"m": df["generated_date"].str[:7], "v": series})
+    g = d.groupby("m")["v"].sum().sort_index()
+    return list(g.values[-months:]) or [0.0]
+
+
+def hero_card(col, received, generated, waiting, overdue, delta, spark_vals):
+    pct = (received / generated * 100) if generated else 0
+    chip = ""
+    if delta is not None:
+        chip = f'<span class="chip">{"▲" if delta >= 0 else "▼"} {abs(delta):.1f}% so với kỳ trước</span>'
+    over = f'<div><span style="opacity:.8">Trễ hạn</span><b style="color:#fecaca">{vnd(overdue)}</b></div>' if overdue > 0 else ""
+    col.markdown(
+        f'<div class="cf-h" title="Tiền đã khớp với sao kê ngân hàng"><div class="l">Đã thực nhận về tài khoản</div>'
+        f'<div class="v">{vnd(received)}</div><div>{chip}<span class="chip">{pct:.0f}% doanh thu phát sinh</span></div>'
+        f'<div class="pbar"><div style="width:{min(pct, 100):.1f}%"></div></div>'
+        f'<div class="foot"><div><span style="opacity:.8">Còn chờ thanh toán</span><b>{vnd(waiting)}</b></div>{over}</div>'
+        f'<div class="sp">{sparkline(spark_vals, "#ffffff", 120, 40, "hero")}</div></div>', unsafe_allow_html=True)
+
+
+def kpi_grid(items):
+    """Lưới 2x2 các thẻ nhỏ có đường xu hướng. items: (icon, label, value, color, tint, spark_vals, tip)."""
+    cards = ""
+    for i, (icon, label, value, color, tint, vals, tip) in enumerate(items):
+        cards += (f'<div class="cf-k" title="{tip}"><div class="top"><span class="ic" style="background:{tint};color:{color}">'
+                  f'{icon}</span>{label}</div><div class="val">{value}</div><div class="sp">{sparkline(vals, color, 96, 32, f"k{i}")}</div></div>')
+    st.markdown(f'<div class="cf-grid">{cards}</div>', unsafe_allow_html=True)
+
+
+def upcoming_list(df, limit=5):
+    """Danh sách khoản sắp đến hạn / trễ hạn, mỗi dòng có chấm màu và nhãn số ngày."""
+    import html as _h
+    from datetime import date as _d
+    w = df[df["status"].isin(["APPROVED", "PENDING_PAYMENT", "OVERDUE", "PARTIALLY_PAID"])].copy()
+    w["rem"] = w["amount"] - w["received_amount"]
+    w = w[w["rem"] > 0].sort_values("expected_pay_date").head(limit)
+    if w.empty:
+        st.success("Không có khoản nào đang chờ tiền về.", icon="🎉")
+        return
+    rows = ""
+    for _, r in w.iterrows():
+        days = (_d.fromisoformat(r["expected_pay_date"]) - _d.today()).days
+        if days < 0:
+            chip, cls, dot = f"Trễ {-days} ngày", "red", "#ef4444"
+        elif days == 0:
+            chip, cls, dot = "Hôm nay", "amb", "#f59e0b"
+        else:
+            chip, cls, dot = f"Còn {days} ngày", ("amb" if days <= 3 else "gry"), ("#f59e0b" if days <= 3 else "#94a3b8")
+        rows += (f'<div class="cf-up-row"><span class="dot" style="background:{dot}"></span><div class="m"><b>{_h.escape(r["code"])}</b>'
+                 f' · {_h.escape(r["source"])}<div class="s">{_h.escape(r["title"] or "")}</div></div>'
+                 f'<div class="r"><b>{vnd(r["rem"])}</b><span class="cf-chip {cls}">{chip}</span></div></div>')
+    st.markdown(rows, unsafe_allow_html=True)
 
 
 def pct_change(cur, prev):
@@ -204,14 +310,18 @@ def main_chart(df, metric, group, kind, split):
         fig = px.area(g, **kw)
     else:
         fig = px.bar(g, **kw)
-        fig.update_layout(bargap=0.3)
+        fig.update_layout(bargap=0.32)
+        try:
+            fig.update_traces(marker_cornerradius=7)
+        except Exception:
+            pass
     fig.update_traces(hovertemplate="%{x}<br><b>%{y:,.2f} triệu đồng</b><extra>%{fullData.name}</extra>")
     if ckey == "x":
         fig.update_layout(showlegend=False)
     st.plotly_chart(style_fig(fig, f"{metric} theo {group.lower()}"))
 
 
-def share_chart(df, metric):
+def share_chart(df, metric, title=None):
     d = df.copy()
     d["value"] = sv.metric_value(d, metric) / 1e6
     g = d.groupby("source", as_index=False)["value"].sum()
@@ -219,11 +329,14 @@ def share_chart(df, metric):
     if g.empty:
         st.info("Chưa có số liệu để vẽ tỷ trọng.", icon="ℹ️")
         return
-    fig = px.pie(g, names="source", values="value", hole=0.55, color_discrete_sequence=PALETTE)
-    fig.update_traces(textposition="inside", textinfo="percent",
+    fig = px.pie(g, names="source", values="value", hole=0.64, color_discrete_sequence=PALETTE)
+    fig.update_traces(textposition="outside", textinfo="percent", marker=dict(line=dict(color="rgba(0,0,0,0)", width=2)),
                       hovertemplate="%{label}<br><b>%{value:,.2f} triệu đồng</b> (%{percent})<extra></extra>")
-    fig.update_layout(showlegend=True, legend=dict(orientation="v", x=1.02, y=0.5))
-    st.plotly_chart(style_fig(fig, f"Tỷ trọng nguồn thu · {metric.lower()}"))
+    total = g["value"].sum()
+    fig.update_layout(showlegend=True, legend=dict(orientation="h", y=-0.1, x=0.5, xanchor="center"),
+                      annotations=[dict(text=f"<b>{total:,.1f}</b><br><span style='font-size:12px'>triệu đồng</span>",
+                                        x=0.5, y=0.5, showarrow=False, font=dict(size=22))])
+    st.plotly_chart(style_fig(fig, title or f"Cơ cấu nguồn thu"))
 
 
 # ---------- Bảng ----------

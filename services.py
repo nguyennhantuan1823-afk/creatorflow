@@ -211,35 +211,38 @@ BANK_ALIASES = dict(
 
 
 # ---------- Đối soát tự động ----------
+def reconcile_txn(t, fee_tolerance_pct=3.0, date_window=10):
+    """Đối soát MỘT giao dịch. Trả về 'matched' | 'review' | 'unmatched'.
+    Quy tắc an toàn: chỉ tự xác nhận khi khớp DUY NHẤT và đúng số tiền; thiếu tiền (phí/trả một phần)
+    hoặc nhiều ứng viên thì đưa vào danh sách để người dùng quyết định."""
+    cands = _candidates(t, fee_tolerance_pct, date_window)
+    if not cands:
+        db.set_txn_status(t["id"], "UNMATCHED", "Không tìm thấy khoản thu phù hợp")
+        return "unmatched"
+    best = cands[0]
+    unique = len(cands) == 1 or best["score"] - cands[1]["score"] >= 20
+    if unique and best["exact"] and best["score"] >= 60:
+        db.apply_match(t["id"], best["income"]["id"], "full", f"Tự động: điểm khớp {best['score']}")
+        return "matched"
+    if not unique:
+        why = "Có nhiều khoản thu phù hợp, cần người dùng chọn"
+    elif best["diff"] > 0:
+        why = (f"Nhận thiếu {best['diff']:,.0f}đ so với {best['income']['code']} "
+               f"({best['diff'] / best['income']['expected']:.1%}) - có thể do phí hoặc thanh toán một phần")
+    else:
+        why = "Độ tin cậy thấp, cần kiểm tra"
+    db.set_txn_status(t["id"], "REVIEW", f"{why} | Gợi ý: {best['income']['code']}")
+    return "review"
+
+
 def run_auto_reconcile(fee_tolerance_pct=3.0, date_window=10):
-    """Duyệt mọi giao dịch NEW/REVIEW/UNMATCHED và ghép với khoản thu đang chờ tiền.
-    Quy tắc an toàn: chỉ tự xác nhận khi khớp DUY NHẤT và đúng số tiền.
-    Thiếu tiền (phí/thanh toán một phần) hoặc nhiều ứng viên -> đưa vào danh sách kiểm tra."""
+    """Duyệt mọi giao dịch NEW/REVIEW/UNMATCHED và ghép với khoản thu đang chờ tiền."""
     with db.conn() as c:
         txns = [dict(r) for r in c.execute(
             "SELECT * FROM bank_txns WHERE match_status IN ('NEW','REVIEW','UNMATCHED') ORDER BY txn_date, id")]
     stats = dict(matched=0, review=0, unmatched=0)
     for t in txns:
-        cands = _candidates(t, fee_tolerance_pct, date_window)
-        if not cands:
-            db.set_txn_status(t["id"], "UNMATCHED", "Không tìm thấy khoản thu phù hợp")
-            stats["unmatched"] += 1
-            continue
-        best = cands[0]
-        unique = len(cands) == 1 or best["score"] - cands[1]["score"] >= 20
-        if unique and best["exact"] and best["score"] >= 60:
-            db.apply_match(t["id"], best["income"]["id"], "full", f"Tự động: điểm khớp {best['score']}")
-            stats["matched"] += 1
-        else:
-            if not unique:
-                why = "Có nhiều khoản thu phù hợp, cần người dùng chọn"
-            elif best["diff"] > 0:
-                why = (f"Nhận thiếu {best['diff']:,.0f}đ so với {best['income']['code']} "
-                       f"({best['diff'] / best['income']['expected']:.1%}) - có thể do phí hoặc thanh toán một phần")
-            else:
-                why = "Độ tin cậy thấp, cần kiểm tra"
-            db.set_txn_status(t["id"], "REVIEW", f"{why} | Gợi ý: {best['income']['code']}")
-            stats["review"] += 1
+        stats[reconcile_txn(t, fee_tolerance_pct, date_window)] += 1
     return stats
 
 

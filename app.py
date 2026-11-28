@@ -277,6 +277,9 @@ def empty_state():
         has_src = bool(db.list_sources())
         a.button("Thêm khoản thu" if has_src else "Tạo nguồn thu đầu tiên", type="primary", width="stretch",
                  on_click=go, args=(P_INC if has_src else P_SRC,), key="es_add")
+        st.write("")
+        _, c3, _ = st.columns([1.6, 1.4, 1.6])
+        c3.button("Xem ví dụ có hướng dẫn", width="stretch", on_click=go, args=(P_GUIDE,), key="es_guide")
         if not has_src and b.button("Nạp dữ liệu mẫu", width="stretch", key="es_sample"):
             load_sample()  # gọi trong thân script (không dùng on_click) để dùng đúng CSDL của tài khoản
             st.rerun()
@@ -974,25 +977,221 @@ def page_reports():
                              hide_index=True)
 
 
-# ---------- Hướng dẫn ----------
+# ---------- Hướng dẫn và ví dụ mẫu ----------
+SCENARIOS = {
+    "Ví dụ 1: tiền về đúng và đủ": dict(code="VD001", source="YouTube (ví dụ)", platform="YouTube", amount=8_000_000,
+                                        title="Doanh thu quảng cáo YouTube tháng 11 (ví dụ)", bank=8_000_000,
+                                        desc="GOOGLE ADSENSE VD001 THANH TOAN", fee=False),
+    "Ví dụ 2: tiền về thiếu do phí": dict(code="VD002", source="TikTok (ví dụ)", platform="TikTok", amount=4_000_000,
+                                          title="Hoa hồng TikTok Affiliate (ví dụ)", bank=3_880_000,
+                                          desc="TIKTOK SHOP VD002 (da tru phi)", fee=True),
+}
+
+
+def scen_rows(sc):
+    with db.conn() as c:
+        inc = c.execute("SELECT id, status FROM incomes WHERE code=?", (sc["code"],)).fetchone()
+        txn = c.execute("SELECT * FROM bank_txns WHERE description LIKE ? ORDER BY id DESC LIMIT 1",
+                        (f"%{sc['code']}%",)).fetchone()
+    return (dict(inc) if inc else None), (dict(txn) if txn else None)
+
+
+def scen_stage(sc):
+    """Suy ra bước hiện tại từ dữ liệu thật trong CSDL (0..4, 5 = cần quyết định, 6 = hoàn tất, -1 = trạng thái khác)."""
+    inc, txn = scen_rows(sc)
+    if not inc:
+        return 0
+    s_ = inc["status"]
+    if s_ in ("GENERATED", "UNDER_REVIEW"):
+        return 1
+    if s_ == "APPROVED":
+        return 2
+    if s_ in ("PENDING_PAYMENT", "OVERDUE"):
+        return 3
+    if s_ == "PAID_UNRECONCILED":
+        return 5 if (txn and txn["match_status"] in ("REVIEW", "UNMATCHED", "NEW")) else 4
+    if s_ in ("RECONCILED", "PARTIALLY_PAID"):
+        return 6
+    return -1
+
+
+def scen_steps(sc):
+    P, A, B, code = sc["platform"], vnd(sc["amount"]), vnd(sc["bank"]), sc["code"]
+    diff = sc["amount"] - sc["bank"]
+    steps = [
+        ("Ghi nhận khoản thu", f"Cuối tháng, {P} báo Minh kiếm được {A}. Minh ghi khoản này vào CreatorFlow để không bỏ sót.",
+         "Làm thật: trang Khoản thu → Thêm khoản thu.", f"Thêm khoản thu {A}",
+         f"Khoản {code} xuất hiện ở trạng thái Phát sinh: mới là con số trên báo cáo của {P}, chưa phải tiền trong tay."),
+        (f"{P} xác nhận sẽ trả", f"Sau khi kiểm tra, {P} xác nhận sẽ thanh toán khoản này.",
+         "Làm thật: bấm vào khoản thu, chọn chuyển sang Được duyệt.", "Chuyển sang Được duyệt",
+         "Đã duyệt: có người hứa trả, nhưng tiền vẫn chưa về."),
+        ("Đưa vào lịch chờ thanh toán", "Khoản đã duyệt được đặt hạn nhận tiền. Từ giờ hệ thống tự nhắc, và tự đánh dấu "
+         "Trễ hạn nếu quá ngày mà tiền chưa về.", "Làm thật: trang Thanh toán, hoặc đổi trạng thái sang Chờ thanh toán.",
+         "Chuyển sang Chờ thanh toán", "Đã có hạn thanh toán dự kiến."),
+        (f"{P} báo đã chuyển tiền", f"{P} thông báo đã chuyển tiền. Nhưng Minh chưa kiểm tra ngân hàng nên chưa chắc tiền đã về.",
+         "Làm thật: đổi trạng thái sang Đã thanh toán / chờ đối soát.", f"Ghi nhận: {P} báo đã trả",
+         "Chờ đối soát: đang đợi bằng chứng từ ngân hàng."),
+        ("Sao kê ngân hàng có giao dịch mới",
+         (f"Minh tải sao kê. Có một giao dịch tiền vào {B}, nội dung ghi {code}. Hệ thống so mã, số tiền và ngày để tự ghép."
+          if not sc["fee"] else
+          f"Minh tải sao kê. Có giao dịch tiền vào {B}, nội dung ghi {code}, ít hơn {A}. Hệ thống thử ghép."),
+         "Làm thật: trang Đối soát → Thêm sao kê → Chạy đối soát.", "Thêm giao dịch và chạy đối soát",
+         ("Hệ thống tự ghép vì mã, số tiền và ngày đều khớp." if not sc["fee"] else
+          "Hệ thống không tự xác nhận vì tiền về thiếu.")),
+    ]
+    if sc["fee"]:
+        steps.append(("Bạn quyết định",
+                      f"Tiền về {B}, thiếu {vnd(diff)} so với {A} ({diff / sc['amount']:.0%}). Có thể đó là phí {P} đã trừ, "
+                      f"hoặc mới trả một phần. Hệ thống không đoán bừa mà để bạn quyết định. Minh biết {P} có trừ phí nên chọn Trừ phí.",
+                      "Làm thật: trang Đối soát → mục Cần kiểm tra.", "", "Bạn đã quyết định và khoản thu được chốt."))
+    return steps
+
+
+def scen_do(sc, stage):
+    inc, txn = scen_rows(sc)
+    iid = inc["id"] if inc else None
+    if stage == 0:
+        src = db.source_by_name(sc["source"])
+        sid = src["id"] if src else db.add_source(sc["source"], "Khác", 21, "Ví dụ mẫu")
+        db.add_income(sid, sc["amount"], date.today(), sc["title"], "GENERATED", sc["code"], None, "Ví dụ mẫu", None, "",
+                      "Ví dụ mẫu: ghi nhận khoản thu")
+    elif stage == 1:
+        db.change_status(iid, "UNDER_REVIEW", "Ví dụ mẫu")
+        db.change_status(iid, "APPROVED", "Ví dụ mẫu: nền tảng xác nhận")
+    elif stage == 2:
+        db.change_status(iid, "PENDING_PAYMENT", "Ví dụ mẫu")
+    elif stage == 3:
+        db.change_status(iid, "PAID_UNRECONCILED", "Ví dụ mẫu: nền tảng báo đã trả")
+    elif stage == 4:
+        db.add_bank_txn(date.today(), sc["bank"], sc["desc"])
+        with db.conn() as c:
+            t = dict(c.execute("SELECT * FROM bank_txns WHERE description=? ORDER BY id DESC LIMIT 1", (sc["desc"],)).fetchone())
+        sv.reconcile_txn(t)
+
+
+def scen_reset(codes):
+    ids = []
+    with db.conn() as c:
+        for code in codes:
+            ids += [r["id"] for r in c.execute("SELECT id FROM bank_txns WHERE description LIKE ?", (f"%{code}%",))]
+    for i in ids:
+        db.delete_bank_txn(i)
+    with db.conn() as c:
+        for code in codes:
+            c.execute("DELETE FROM incomes WHERE code=?", (code,))
+            c.execute("DELETE FROM recon_log WHERE income_code=?", (code,))
+        c.execute("DELETE FROM sources WHERE name LIKE '%(ví dụ)' AND id NOT IN (SELECT DISTINCT source_id FROM incomes)")
+
+
+def guide_example():
+    ui.section("Ví dụ mẫu: một khoản thu đi từ lúc phát sinh đến lúc tiền về",
+               "Bấm từng bước để xem hệ thống phản ứng thế nào. Ví dụ thêm khoản mã VD001/VD002 vào dữ liệu của bạn, có thể xóa bất cứ lúc nào.")
+    pick = st.radio("Chọn ví dụ", list(SCENARIOS), horizontal=True, key="sc_pick", label_visibility="collapsed")
+    sc = SCENARIOS[pick]
+    steps = scen_steps(sc)
+    stage = scen_stage(sc)
+    n = len(steps)
+    done = n if stage == 6 else (min(stage, n) if stage >= 0 else 0)
+    inc, txn = scen_rows(sc)
+
+    st.markdown(f'<div class="cf-story"><b>Nhân vật: Minh, người làm nội dung.</b> '
+                + ("Minh có một khoản từ YouTube và mọi thứ diễn ra suôn sẻ." if not sc["fee"] else
+                   "Minh có một khoản hoa hồng từ TikTok, nhưng nền tảng đã trừ phí trước khi chuyển.")
+                + '</div>', unsafe_allow_html=True)
+    st.progress(done / n, text=f"Đã hoàn thành {done}/{n} bước")
+
+    if stage == -1:
+        st.warning("Khoản ví dụ đang ở một trạng thái khác (có thể do bạn đã đổi tay). Bấm **Làm lại ví dụ** để bắt đầu lại.", icon="⚠️")
+    for i, (title, story, real, btn, result) in enumerate(steps):
+        if i < done:
+            st.markdown(f'<div class="cf-st done"><span class="n">✓</span><div><b>{title}</b>'
+                        f'<div class="s">{result}</div></div></div>', unsafe_allow_html=True)
+        elif i == done and stage != -1 and stage != 6:
+            with st.container(border=True):
+                st.markdown(f'<div class="cf-st cur" style="padding:0"><span class="n">{i + 1}</span><div><b>{title}</b></div></div>',
+                            unsafe_allow_html=True)
+                st.markdown(f'<div class="cf-story">{story}</div><div class="cf-real">{real}</div>', unsafe_allow_html=True)
+                if i == 5 and sc["fee"]:
+                    c = st.columns([1.3, 1.6, 3])
+                    if c[0].button("Trừ phí", type="primary", key=f"sc_fee_{sc['code']}",
+                                   help="Chấp nhận khoản thiếu là phí, coi như đã nhận đủ"):
+                        db.apply_match(txn["id"], inc["id"], "fee", "Ví dụ mẫu: người dùng chọn Trừ phí")
+                        st.rerun()
+                    if c[1].button("Mới trả một phần", key=f"sc_part_{sc['code']}",
+                                   help="Vẫn chờ phần còn lại"):
+                        db.apply_match(txn["id"], inc["id"], "partial", "Ví dụ mẫu: người dùng chọn một phần")
+                        st.rerun()
+                elif st.button(btn, type="primary", key=f"sc_go_{sc['code']}_{stage}"):
+                    scen_do(sc, stage)
+                    st.rerun()
+        else:
+            st.markdown(f'<div class="cf-st todo"><span class="n">{i + 1}</span><div><b>{title}</b></div></div>',
+                        unsafe_allow_html=True)
+
+    if inc:
+        d1 = sv.income_df()
+        d1 = d1[d1["code"] == sc["code"]]
+        k = sv.kpis(d1)
+        st.markdown("**Con số của riêng khoản ví dụ này** (cùng một khoản tiền, di chuyển qua từng bước)")
+        c = st.columns(5)
+        ui.kpi(c[0], "Phát sinh", vnd(k["generated"]))
+        ui.kpi(c[1], "Được duyệt", vnd(k["approved"]))
+        ui.kpi(c[2], "Chờ thanh toán", vnd(k["waiting"]))
+        ui.kpi(c[3], "Chờ đối soát", vnd(k["unreconciled"]))
+        ui.kpi(c[4], "Đã thực nhận", vnd(k["received"]), "", "#10b981" if k["received"] > 0 else None)
+    if stage == 6:
+        final = db.get_income(inc["id"])
+        if not sc["fee"]:
+            msg = "Khoản đã về đúng và khớp sao kê. Đây mới là **tiền thật** của Minh, và là con số **Đã thực nhận** trên trang Tổng quan."
+        elif final["status"] == "RECONCILED":
+            msg = (f"Minh chốt đây là phí. Khoản được ghi **Đã nhận & đối soát** với số tiền thực nhận {vnd(final['received_amount'])}. "
+                   "Phần chênh lệch đã được ghi lại trong Nhật ký đối soát.")
+        else:
+            msg = (f"Minh chọn trả một phần: đã nhận {vnd(final['received_amount'])}, hệ thống vẫn nhắc "
+                   f"còn thiếu {vnd(final['amount'] - final['received_amount'])}.")
+        st.success(msg, icon="🎉")
+    st.write("")
+    b = st.columns([1.3, 1.6, 1.6, 3])
+    if b[0].button("Làm lại ví dụ này", key=f"sc_reset_{sc['code']}"):
+        scen_reset([sc["code"]])
+        st.rerun()
+    if b[1].button("Xóa mọi dữ liệu ví dụ", key="sc_reset_all"):
+        scen_reset([v["code"] for v in SCENARIOS.values()])
+        flash("Đã xóa dữ liệu ví dụ.")
+        st.rerun()
+    b[2].button("Xem ở Tổng quan", key="sc_dash", on_click=go, args=(P_DASH,))
+
+
 def page_guide():
-    ui.hero("", "Hướng dẫn", "Ba bước để dùng CreatorFlow.")
-    c = st.columns(3)
-    for col, (n, t, s_) in zip(c, [("1", "Thêm khoản thu", "Ở trang Khoản thu: nhập tay, lấy từ API hoặc tải file."),
-                                    ("2", "Theo dõi thanh toán", "Ở trang Thanh toán: biết khoản nào sắp đến hạn hoặc trễ hạn."),
-                                    ("3", "Đối soát", "Ở trang Đối soát: khớp với sao kê để biết tiền đã thật sự về.")]):
-        col.markdown(f'<div class="cf-card"><div class="l"><span class="cf-step">{n}</span>{t}</div>'
-                     f'<div class="h" style="font-size:.9rem;opacity:.8;margin-top:8px">{s_}</div></div>', unsafe_allow_html=True)
-    ui.section("Vòng đời của một khoản thu")
-    st.graphviz_chart("""
-digraph G { rankdir=LR; bgcolor="transparent"; nodesep=0.35; ranksep=0.35;
- node [shape=box, style="rounded,filled", fillcolor="#eef2ff", color="#6366f1", fontname="Arial", fontsize=15, margin="0.2,0.12"];
- edge [color="#64748b"];
- A [label="Phát sinh"]; B [label="Chờ xác nhận"]; C [label="Được duyệt"]; D [label="Chờ thanh toán"];
- E [label="Nền tảng báo\\nđã trả"]; F [label="Đã nhận\\n& đối soát", fillcolor="#d1fae5", color="#10b981"];
- X [label="Trễ hạn / Một phần /\\nTranh chấp / Hủy", fillcolor="#fee2e2", color="#ef4444"];
- A -> B -> C -> D -> E -> F; A -> C; D -> X; E -> X [style=dashed]; }
-""")
+    ui.hero("", "Hướng dẫn")
+    ui.section("CreatorFlow dùng để làm gì?")
+    st.markdown("Người làm nội dung thường kiếm tiền từ nhiều nơi: YouTube, TikTok, Facebook, quảng cáo, freelance. "
+                "Mỗi nơi báo một con số, trả tiền vào một ngày khác nhau, đôi khi trừ phí hoặc trả thiếu. "
+                "Rất khó trả lời hai câu hỏi: **\"Tháng này mình thật sự nhận được bao nhiêu?\"** và **\"Ai còn chưa trả mình?\"**")
+    c = st.columns(3, gap="medium")
+    for col, (e, t, s_) in zip(c, [
+            ("🗂️", "Gom về một chỗ", "Mọi khoản thu từ mọi nền tảng nằm chung một danh sách, thay vì rải rác khắp nơi."),
+            ("⏳", "Theo dõi đến khi tiền về", "Mỗi khoản có trạng thái rõ ràng: mới phát sinh, được duyệt, đang chờ, trễ hạn hay đã nhận."),
+            ("🏦", "Đối chiếu với ngân hàng", "So khoản thu với sao kê để biết tiền đã thật sự vào tài khoản, không chỉ tin vào báo cáo của nền tảng.")]):
+        col.markdown(f'<div class="cf-why"><div class="e">{e}</div><div class="t">{t}</div><div class="s">{s_}</div></div>',
+                     unsafe_allow_html=True)
+    st.write("")
+    st.markdown("**Vì sao có nhiều con số khác nhau?** Vì một khoản tiền đi qua nhiều chặng. Hình dung như đặt hàng: "
+                "*Phát sinh* là bạn được báo sẽ có tiền, *Được duyệt* là họ hứa sẽ trả, *Chờ thanh toán* là đang đợi, "
+                "còn *Đã thực nhận* mới là tiền đã nằm trong tài khoản. Các số này **không cộng với nhau** vì chúng là "
+                "cùng một khoản tiền ở những chặng khác nhau.")
+
+    ui.section("Cách dùng trong 3 bước")
+    c = st.columns(3, gap="medium")
+    for col, (n, t, s_) in zip(c, [
+            ("1", "Thêm khoản thu", "Vào trang Khoản thu: nhập tay, lấy từ API giả lập, tải file hoặc dán từ Excel."),
+            ("2", "Theo dõi thanh toán", "Vào trang Thanh toán: xem khoản nào sắp đến hạn hoặc đã trễ."),
+            ("3", "Đối soát", "Vào trang Đối soát: nạp sao kê, hệ thống tự ghép, bạn quyết định các trường hợp khó.")]):
+        col.markdown(f'<div class="cf-why"><span class="cf-step">{n}</span><div class="t">{t}</div><div class="s">{s_}</div></div>',
+                     unsafe_allow_html=True)
+    st.write("")
+    guide_example()
+
     ui.section("Các từ bạn sẽ gặp")
     st.table(pd.DataFrame([
         ["Phát sinh", "Bạn vừa kiếm được một khoản, đã ghi vào hệ thống."],

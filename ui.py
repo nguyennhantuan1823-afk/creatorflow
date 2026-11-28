@@ -107,6 +107,15 @@ button[data-variant="segmented_control"][data-selected="true"] p{color:#2450e6 !
 .cf-chip{display:inline-block;border-radius:99px;padding:1px 9px;font-size:.74rem;font-weight:700;margin-left:8px}
 .cf-chip.red{background:rgba(239,68,68,.14);color:#dc2626}.cf-chip.amb{background:rgba(245,158,11,.16);color:#b45309}
 .cf-chip.gry{background:rgba(128,128,128,.16);opacity:.9}
+.cf-st{display:flex;gap:12px;align-items:flex-start;padding:9px 4px}
+.cf-st .n{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:.85rem;flex:none;background:rgba(128,128,128,.22)}
+.cf-st.done .n{background:#10b981;color:#fff}.cf-st.todo{opacity:.5}.cf-st .s{font-size:.86rem;opacity:.75;margin-top:1px}
+.cf-st.cur .n{background:#2450e6;color:#fff}
+.cf-story{border-left:4px solid #2450e6;background:rgba(36,80,230,.07);border-radius:10px;padding:12px 16px;margin:8px 0 12px;line-height:1.55}
+.cf-real{font-size:.84rem;opacity:.7;margin:4px 0 10px}
+.cf-why{border:1px solid rgba(128,128,128,.22);border-radius:16px;padding:18px 20px;height:100%;background:rgba(128,128,128,.04)}
+.cf-why .t{font-weight:800;font-size:1.02rem;margin:6px 0 4px}.cf-why .s{font-size:.9rem;opacity:.75;line-height:1.5}
+.cf-why .e{font-size:1.5rem}
 .cf-top{border-bottom:1px solid rgba(128,128,128,.22);padding-bottom:10px;margin-bottom:14px}
 </style>
 """

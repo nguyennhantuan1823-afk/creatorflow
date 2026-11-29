@@ -19,16 +19,17 @@ from db import STATUS_LABEL, TRANSITIONS
 from services import vnd
 from ui import status_txt
 
-st.set_page_config(page_title="CreatorFlow", page_icon="💸", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="CreatorFlow", page_icon="💸", layout="wide", initial_sidebar_state="expanded")
 
 P_DASH, P_SRC, P_INC, P_PAY = "Tổng quan", "Nguồn thu", "Khoản thu", "Thanh toán"
-P_REC, P_REP, P_GUIDE = "Đối soát", "Báo cáo", "Hướng dẫn"
-PAGES = [P_DASH, P_SRC, P_INC, P_PAY, P_REC, P_REP, P_GUIDE]
+P_REC, P_REP, P_GUIDE, P_SET = "Đối soát", "Báo cáo", "Hướng dẫn", "Cài đặt"
+PAGES = [P_DASH, P_SRC, P_INC, P_PAY, P_REC, P_REP, P_GUIDE, P_SET]
+ICONS = {P_DASH: "home", P_SRC: "account_balance_wallet", P_INC: "swap_horiz", P_PAY: "schedule",
+         P_REC: "fact_check", P_REP: "bar_chart", P_GUIDE: "help", P_SET: "settings"}
 GROUPS = ["Tháng", "Tuần", "Ngày", "Nguồn thu", "Trạng thái"]
 KINDS = ["Cột", "Đường", "Vùng"]
 
 
-# ---------- Tiện ích chung ----------
 def flash(msg, kind="success"):
     st.session_state.setdefault("_flash", []).append((kind, msg))
 
@@ -57,11 +58,6 @@ def pick_income(df, key, label="Chọn khoản thu"):
     return int(st.selectbox(label, list(rows), format_func=lambda i: rows[i], key=key))
 
 
-def title_only(text):
-    st.markdown(f'<div class="cf-head" style="margin:0"><div class="t">{text}</div></div>', unsafe_allow_html=True)
-
-
-# ---------- Đăng nhập / đăng ký ----------
 def start_guest():
     st.session_state["user"] = {"id": None, "name": "Khách", "email": "", "guest": True, "sid": uuid.uuid4().hex[:12]}
     st.session_state["guest_seed"] = True
@@ -174,25 +170,6 @@ def dlg_profile():
         data_tools("dp")
 
 
-def header():
-    u = st.session_state["user"]
-    c = st.columns([5, 3.2, 0.8], vertical_alignment="center")
-    c[0].markdown('<div class="cf-logo"><i></i>CreatorFlow</div>', unsafe_allow_html=True)
-    badge = '<span class="cf-guest">Dùng thử</span>' if u["guest"] else ""
-    c[1].markdown(f'<div class="cf-hello">Xin chào, <b>{html.escape(u["name"])}</b>{badge}</div>', unsafe_allow_html=True)
-    with c[2].popover("👤", help="Tài khoản"):
-        if u["guest"]:
-            st.button("Tạo tài khoản", key="m_signup", width="stretch", on_click=logout, args=("Tạo tài khoản",))
-            st.button("Đăng nhập", key="m_login", width="stretch", on_click=logout)
-            if st.button("Dữ liệu", key="m_data", width="stretch"):
-                dlg_profile()
-        else:
-            if st.button("Thông tin tài khoản", key="m_prof", width="stretch"):
-                dlg_profile()
-            st.button("Chuyển tài khoản", key="m_switch", width="stretch", on_click=logout, args=("Đăng nhập", True))
-            st.button("Đăng xuất", key="m_out", width="stretch", on_click=logout)
-
-
 @st.dialog("Xác nhận xóa")
 def dlg_delete(kind, rid, label, extra=""):
     st.warning(f"Bạn sắp xóa **{label}**. {extra} Không thể hoàn tác.", icon="⚠️")
@@ -239,328 +216,9 @@ def status_actions(iid, key):
         st.rerun()
 
 
-# ---------- Tổng quan ----------
-def todo_panel(df_all):
-    bd = sv.bank_df()
-    n_bank = int(bd["match_status"].isin(["REVIEW", "UNMATCHED"]).sum()) if not bd.empty else 0
-    items = [
-        (int((df_all["status"] == "OVERDUE").sum()), "khoản <b>trễ hạn</b>", P_PAY),
-        (int((df_all["status"] == "PAID_UNRECONCILED").sum()), "khoản chờ <b>đối soát</b>", P_REC),
-        (n_bank, "giao dịch cần <b>kiểm tra</b>", P_REC),
-        (int((df_all["status"] == "APPROVED").sum()), "khoản đã duyệt, chưa lên lịch", P_PAY),
-        (int((df_all["status"] == "UNDER_REVIEW").sum()), "khoản <b>chờ xác nhận</b>", P_INC),
-    ]
-    items = [i for i in items if i[0] > 0]
-    if not items:
-        st.success("Không có việc tồn đọng.", icon="🎉")
-        return
-    for n, (cnt, text, page) in enumerate(items):
-        a, b, c = st.columns([0.6, 2.8, 1.5], vertical_alignment="center")
-        a.markdown(f'<div class="cf-todo" style="border:0"><span class="n">{cnt}</span></div>', unsafe_allow_html=True)
-        b.markdown(f'<div style="font-size:.93rem;line-height:1.35">{text}</div>', unsafe_allow_html=True)
-        c.button("Xử lý", key=f"todo_{n}", on_click=go, args=(page,))
-
-
 def load_sample():
     db.reset_all(True)
     flash("Đã nạp dữ liệu mẫu.")
-
-
-def empty_state():
-    title_only("Tổng quan")
-    st.write("")
-    with st.container(border=True):
-        st.markdown('<div class="cf-empty"><div class="t">Chưa có dữ liệu</div>'
-                    '<div class="s">Bắt đầu bằng khoản thu đầu tiên, hoặc nạp dữ liệu mẫu để xem thử.</div></div>',
-                    unsafe_allow_html=True)
-        _, a, b, _ = st.columns([1, 1.3, 1.3, 1])
-        has_src = bool(db.list_sources())
-        a.button("Thêm khoản thu" if has_src else "Tạo nguồn thu đầu tiên", type="primary", width="stretch",
-                 on_click=go, args=(P_INC if has_src else P_SRC,), key="es_add")
-        st.write("")
-        _, c3, _ = st.columns([1.6, 1.4, 1.6])
-        c3.button("Xem ví dụ có hướng dẫn", width="stretch", on_click=go, args=(P_GUIDE,), key="es_guide")
-        if not has_src and b.button("Nạp dữ liệu mẫu", width="stretch", key="es_sample"):
-            load_sample()  # gọi trong thân script (không dùng on_click) để dùng đúng CSDL của tài khoản
-            st.rerun()
-
-
-def page_dashboard():
-    df_all = sv.income_df()
-    if df_all.empty:
-        empty_state()
-        return
-    c = st.columns([3, 1.4, 2.2], vertical_alignment="center")
-    with c[0]:
-        title_only("Tổng quan")
-    period = c[1].selectbox("Kỳ xem", sv.PERIODS, key="d_period", format_func=lambda p: f"Kỳ xem: {p}",
-                            label_visibility="collapsed")
-    sources = c[2].multiselect("Nguồn thu", sorted(df_all["source"].unique()), key="d_src",
-                               placeholder="Tất cả nguồn thu", label_visibility="collapsed")
-    custom = None
-    if period == "Tùy chọn":
-        custom = st.date_input("Chọn khoảng ngày", (date.today() - timedelta(days=30), date.today()),
-                               format="DD/MM/YYYY", key="d_custom")
-    start, end = sv.period_range(period, custom)
-    df = sv.filter_df(df_all, start, end, sources)
-    k = sv.kpis(df)
-    ps, pe = sv.prev_period(start, end)
-    kp = sv.kpis(sv.filter_df(df_all, ps, pe, sources)) if ps else None
-
-    st.write("")
-    sp = lambda m: ui.monthly_values(df, sv.metric_value(df, m))
-    top = st.columns([1.05, 1.75], gap="medium")
-    ui.hero_card(top[0], k["received"], k["generated"], k["waiting"], k["overdue"],
-                 ui.pct_change(k["received"], kp["received"]) if kp else None, ui.monthly_values(df, df["received_amount"]))
-    with top[1]:
-        ui.kpi_grid([
-            ("📈", "Doanh thu phát sinh", vnd(k["generated"]), "#4f46e5", "rgba(79,70,229,.14)", sp("Doanh thu phát sinh"),
-             "Tổng mọi khoản thu đã ghi nhận (trừ khoản đã hủy)"),
-            ("✅", "Được duyệt", vnd(k["approved"]), "#0ea5e9", "rgba(14,165,233,.14)", sp("Thu nhập được duyệt"),
-             "Khoản nền tảng hoặc khách hàng đã xác nhận sẽ trả"),
-            ("⏳", "Chờ thanh toán", vnd(k["waiting"]), "#f59e0b", "rgba(245,158,11,.16)", sp("Còn chờ thanh toán"),
-             "Phần còn lại của các khoản đã duyệt nhưng tiền chưa về"),
-            ("🔎", "Chờ đối soát", vnd(k["unreconciled"]), "#14b8a6", "rgba(20,184,166,.16)",
-             ui.monthly_values(df, df["amount"].where(df["status"] == "PAID_UNRECONCILED", 0)),
-             "Nền tảng báo đã trả nhưng chưa khớp với sao kê ngân hàng"),
-        ])
-
-    left, right = st.columns([2.2, 1], gap="medium")
-    with left:
-        ui.section("Thu nhập theo thời gian")
-        cc = st.columns([2, 4], vertical_alignment="bottom")
-        metric = cc[0].selectbox("Chỉ số", sv.METRICS, key="d_metric")
-        group = cc[1].segmented_control("Xem theo", GROUPS, default="Tháng", key="d_group",
-                                        format_func=lambda g: "Nguồn" if g == "Nguồn thu" else g) or "Tháng"
-        if df.empty:
-            ui.empty_chart_note()
-        else:
-            ui.main_chart(df, metric, group, "Cột", True)
-    with right:
-        ui.section("Cơ cấu nguồn thu")
-        if df.empty:
-            ui.empty_chart_note()
-        else:
-            ui.share_chart(df, metric, " ")
-
-    a, b = st.columns([1.6, 1], gap="medium")
-    with a:
-        ui.section("Sắp đến hạn")
-        ui.upcoming_list(df)
-        st.button("Xem tất cả thanh toán", key="d_all_pay", on_click=go, args=(P_PAY,))
-    with b:
-        ui.section("Việc cần làm")
-        todo_panel(df_all)
-
-
-# ---------- Nguồn thu ----------
-def page_sources():
-    ui.hero("", "Nguồn thu", "Nơi tiền đến từ đâu. Số tiền cụ thể nhập ở trang Khoản thu.")
-    srcs = db.list_sources()
-    df = sv.income_df()
-    if srcs:
-        rows = []
-        for s in srcs:
-            d = df[df["source"] == s["name"]] if not df.empty else df
-            live = d[d["status"] != "CANCELLED"] if not d.empty else d
-            rows.append({"Nguồn": s["name"], "Loại hình": s["source_type"], "Chu kỳ": f"{s['pay_days']} ngày",
-                         "Số khoản": len(d), "Tổng doanh thu (đ)": float(live["amount"].sum()) if len(live) else 0.0,
-                         "Đã nhận (đ)": float(live["received_amount"].sum()) if len(live) else 0.0})
-        money = st.column_config.NumberColumn(format="localized")
-        st.dataframe(pd.DataFrame(rows), hide_index=True,
-                     column_config={"Tổng doanh thu (đ)": money, "Đã nhận (đ)": money})
-    else:
-        st.info("Chưa có nguồn thu nào. Thêm nguồn đầu tiên ở bên dưới.", icon="👋")
-
-    t1, t2 = st.tabs(["Thêm nguồn", "Sửa / Xóa"])
-    with t1:
-        v = st.session_state.get("src_ver", 0)
-        c1, c2, c3 = st.columns([2, 1.6, 1.2])
-        name = c1.text_input("Tên nguồn thu", key=f"sn_{v}", max_chars=40, placeholder="VD: Shopee Affiliate")
-        typ = c2.selectbox("Loại hình", db.SOURCE_TYPES, key=f"st_{v}")
-        days = c3.number_input("Hạn thanh toán (ngày)", 0, 365, 14, key=f"sd_{v}",
-                               help="Số ngày từ lúc được duyệt đến hạn nhận tiền. Dùng để tự tính ngày dự kiến.")
-        rule = st.text_input("Ghi chú điều kiện nhận tiền", key=f"sr_{v}", max_chars=120,
-                             placeholder="Không bắt buộc. VD: đạt ngưỡng 100 USD mới được thanh toán")
-        errs = sv.validate_source(name, days) if name.strip() else []
-        ui.show_msgs(errs)
-        if st.button("Thêm nguồn thu", type="primary", disabled=not name.strip() or bool(errs), key=f"sb_{v}"):
-            try:
-                db.add_source(name, typ, days, rule)
-                flash(f"Đã thêm nguồn **{name.strip()}**.")
-                bump("src_ver")
-            except ValueError as e:
-                flash(str(e), "error")
-            st.rerun()
-    with t2:
-        if not srcs:
-            st.caption("Chưa có nguồn nào.")
-            return
-        sid = st.selectbox("Chọn nguồn", [s["id"] for s in srcs],
-                           format_func=lambda i: next(s["name"] for s in srcs if s["id"] == i), key="src_edit_pick")
-        s = next(x for x in srcs if x["id"] == sid)
-        c1, c2, c3 = st.columns([2, 1.6, 1.2])
-        name = c1.text_input("Tên nguồn thu", s["name"], key=f"en_{sid}", max_chars=40)
-        typ = c2.selectbox("Loại hình", db.SOURCE_TYPES, key=f"et_{sid}",
-                           index=db.SOURCE_TYPES.index(s["source_type"]) if s["source_type"] in db.SOURCE_TYPES else 4)
-        days = c3.number_input("Hạn thanh toán (ngày)", 0, 365, int(s["pay_days"]), key=f"ed_{sid}")
-        rule = st.text_input("Ghi chú điều kiện nhận tiền", s["pay_rule"] or "", key=f"er_{sid}", max_chars=120)
-        errs = sv.validate_source(name, days, exclude_id=sid)
-        ui.show_msgs(errs)
-        b1, b2, _ = st.columns([1, 1, 4])
-        if b1.button("Lưu", type="primary", disabled=bool(errs), key=f"esave_{sid}"):
-            try:
-                db.update_source(sid, name, typ, days, rule)
-                flash("Đã lưu nguồn thu.")
-            except ValueError as e:
-                flash(str(e), "error")
-            st.rerun()
-        if b2.button("Xóa nguồn", key=f"del_src_{sid}"):
-            n = db.count_incomes_of_source(sid)
-            dlg_delete("source", sid, f"nguồn '{s['name']}'", f"{n} khoản thu thuộc nguồn này sẽ bị xóa theo." if n else "")
-
-
-# ---------- Khoản thu ----------
-def page_incomes():
-    ui.hero("", "Khoản thu")
-    srcs = db.list_sources()
-    if not srcs:
-        st.warning("Hãy tạo ít nhất một nguồn thu ở trang **Nguồn thu** trước.", icon="👉")
-        st.button("Tới trang Nguồn thu", on_click=go, args=(P_SRC,), key="inc_goto_src")
-        return
-    df = sv.income_df()
-    tabs = st.tabs(["Danh sách", "Thêm khoản thu", "Nhập dữ liệu"])
-    with tabs[0]:
-        incomes_list(df)
-    with tabs[1]:
-        income_add_form(srcs)
-    with tabs[2]:
-        import_section(srcs)
-
-
-def incomes_list(df):
-    if df.empty:
-        st.info("Chưa có khoản thu nào. Sang tab **Thêm khoản thu** hoặc **Nhập dữ liệu**.", icon="📭")
-        return
-    c = st.columns([3, 2, 2], vertical_alignment="center")
-    q = c[0].text_input("Tìm kiếm", key="l_q", placeholder="🔎 Tìm theo mã hoặc nội dung", label_visibility="collapsed")
-    fs = c[1].multiselect("Nguồn", sorted(df["source"].unique()), key="l_src", placeholder="Tất cả nguồn thu",
-                          label_visibility="collapsed")
-    fst = c[2].multiselect("Trạng thái", list(STATUS_LABEL), format_func=status_txt, key="l_st",
-                           placeholder="Tất cả trạng thái", label_visibility="collapsed")
-    f = sv.filter_df(df, None, None, fs, fst)
-    if q.strip():
-        m = (f["code"].str.contains(q.strip(), case=False, na=False, regex=False)
-             | f["title"].fillna("").str.contains(q.strip(), case=False, na=False, regex=False))
-        f = f[m]
-    f = f.sort_values(["generated_date", "id"], ascending=False)
-    live = f[f["status"] != "CANCELLED"]
-    st.caption(f"{len(f)} khoản · Tổng {vnd(live['amount'].sum())} · Còn phải thu "
-               f"{vnd((live['amount'] - live['received_amount']).sum())}")
-    ev = ui.income_table(f, f"inc_tbl_{st.session_state.get('tbl_ver', 0)}", selectable=True)
-    sel = ev.selection.rows if ev is not None else []
-    if sel and sel[0] < len(f):
-        income_detail(int(f.iloc[sel[0]]["id"]))
-    elif not f.empty:
-        st.caption("Bấm vào một dòng để xem chi tiết, đổi trạng thái, sửa hoặc xóa.")
-
-
-def income_detail(iid):
-    inc = db.get_income(iid)
-    if not inc:
-        return
-    srcs = db.list_sources()
-    remaining = max(inc["amount"] - inc["received_amount"], 0)
-    exp = date.fromisoformat(inc["expected_pay_date"]).strftime("%d/%m/%Y") if inc["expected_pay_date"] else "-"
-    with st.container(border=True):
-        st.markdown(f"#### {inc['code']} · {inc['source_name']}" + (f" · {inc['title']}" if inc["title"] else ""))
-        st.markdown(f"Số tiền **{vnd(inc['amount'])}** · Đã nhận **{vnd(inc['received_amount'])}** · "
-                    f"Còn lại **{vnd(remaining)}** · Hạn dự kiến **{exp}**")
-        st.progress(min(inc["received_amount"] / inc["amount"], 1.0) if inc["amount"] else 0)
-        status_actions(iid, f"inc_{iid}")
-        t = st.tabs(["Lịch sử", "Sửa", "Xóa"])
-        with t[0]:
-            h = pd.DataFrame(db.history_of(iid))
-            h["from_status"] = h["from_status"].map(lambda s_: status_txt(s_) if isinstance(s_, str) and s_ else "—")
-            h["to_status"] = h["to_status"].map(status_txt)
-            st.dataframe(h[["changed_at", "from_status", "to_status", "note"]].rename(columns={
-                "changed_at": "Thời điểm", "from_status": "Từ", "to_status": "Sang", "note": "Ghi chú"}),
-                hide_index=True)
-        with t[1]:
-            c1, c2 = st.columns(2)
-            ids = [s["id"] for s in srcs]
-            sid = c1.selectbox("Nguồn thu", ids, index=ids.index(inc["source_id"]), key=f"ei_src_{iid}",
-                               format_func=lambda i: next(s["name"] for s in srcs if s["id"] == i))
-            amount = c2.number_input("Số tiền (đồng)", 0, sv.MAX_AMOUNT, int(inc["amount"]), 100_000, key=f"ei_amt_{iid}")
-            ui.words_box(amount)
-            title = c1.text_input("Nội dung", inc["title"] or "", key=f"ei_title_{iid}", max_chars=120)
-            gd = c2.date_input("Ngày phát sinh", date.fromisoformat(inc["generated_date"]), max_value=date.today(),
-                               format="DD/MM/YYYY", key=f"ei_gd_{iid}")
-            ex = c1.date_input("Hạn thanh toán dự kiến", date.fromisoformat(inc["expected_pay_date"] or inc["generated_date"]),
-                               format="DD/MM/YYYY", key=f"ei_ex_{iid}")
-            note = c2.text_input("Ghi chú", inc["note"] or "", key=f"ei_note_{iid}", max_chars=200)
-            errs, warns = sv.validate_income(sid, amount, gd, ex, "", title, exclude_id=iid)
-            if amount < inc["received_amount"]:
-                errs.append(f"Số tiền không được nhỏ hơn số đã thực nhận ({vnd(inc['received_amount'])}).")
-            ui.show_msgs(errs, warns)
-            if st.button("Lưu thay đổi", type="primary", disabled=bool(errs), key=f"ei_save_{iid}"):
-                db.update_income(iid, sid, title, amount, gd, ex, note)
-                flash(f"Đã lưu khoản thu **{inc['code']}**.")
-                st.rerun()
-        with t[2]:
-            if st.button("Xóa khoản thu này", key=f"ei_del_{iid}"):
-                dlg_delete("income", iid, f"khoản thu {inc['code']}")
-
-
-def income_add_form(srcs):
-    v = st.session_state.get("inc_ver", 0)
-    k = lambda n: f"ia_{n}_{v}"
-    ids = [s["id"] for s in srcs]
-    c1, c2 = st.columns(2)
-    sid = c1.selectbox("Nguồn thu", ids, format_func=lambda i: next(s["name"] for s in srcs if s["id"] == i), key=k("src"))
-    src = next(s for s in srcs if s["id"] == sid)
-    amount = c2.number_input("Số tiền (đồng)", 0, sv.MAX_AMOUNT, 0, 100_000, key=k("amt"),
-                             help="Nhập số nguyên, không dùng dấu chấm hay phẩy. VD: 8000000")
-    if amount > 0:
-        ui.words_box(amount)
-    gdate = c1.date_input("Ngày phát sinh", date.today(), max_value=date.today(), format="DD/MM/YYYY", key=k("gd"))
-    title = c2.text_input("Nội dung", max_chars=120, key=k("title"), placeholder="VD: Doanh thu quảng cáo tháng 10")
-    with st.expander("Tùy chọn khác"):
-        o1, o2, o3 = st.columns(3)
-        code = o1.text_input("Mã khoản thu", max_chars=20, key=k("code"),
-                             placeholder=f"Để trống = {db.next_code(src['name'])}",
-                             help="Mã dùng để đối soát. Nên ghi mã này vào nội dung chuyển khoản.")
-        status = o2.selectbox("Trạng thái ban đầu", ["GENERATED", "UNDER_REVIEW", "APPROVED"], format_func=status_txt,
-                              key=k("status"))
-        auto = o3.toggle(f"Tự tính hạn ({src['pay_days']} ngày)", value=True, key=k("auto"))
-        if auto:
-            exp = gdate + timedelta(days=int(src["pay_days"]))
-            st.caption(f"Hạn thanh toán dự kiến: {exp:%d/%m/%Y}")
-        else:
-            exp = st.date_input("Hạn thanh toán dự kiến", gdate + timedelta(days=14), format="DD/MM/YYYY", key=k("exp"))
-    errs, warns = sv.validate_income(sid, amount, gdate, exp, code, title)
-    if amount == 0:
-        errs = [e for e in errs if e != "Số tiền phải lớn hơn 0."]
-    dups = sv.find_duplicate_incomes(sid, amount, gdate) if amount > 0 else []
-    ui.show_msgs(errs, warns)
-    confirm = True
-    if dups:
-        st.warning(f"Đã có khoản cùng nguồn, số tiền và ngày: {', '.join(dups)}. Có thể bạn đang nhập trùng.", icon="🔁")
-        confirm = st.checkbox("Không phải khoản trùng, vẫn thêm", key=k("dup"))
-    ready = amount > 0 and not errs and confirm
-    if st.button("Thêm khoản thu", type="primary", disabled=not ready, key=k("btn")):
-        try:
-            iid = db.add_income(sid, amount, gdate, title, "GENERATED", code.strip().upper() or None, exp.isoformat())
-            if status != "GENERATED":
-                db.change_status(iid, status, "Trạng thái ban đầu")
-                with db.conn() as c:
-                    c.execute("UPDATE incomes SET expected_pay_date=? WHERE id=?", (exp.isoformat(), iid))
-            flash(f"Đã thêm khoản thu **{db.get_income(iid)['code']}** · {vnd(amount)}.")
-            bump("inc_ver")
-            bump("tbl_ver")
-        except ValueError as e:
-            flash(str(e), "error")
-        st.rerun()
 
 
 def income_import_flow(df, srcs, key):
@@ -657,12 +315,173 @@ def import_section(srcs):
             income_import_flow(df, srcs, "imp")
 
 
-# ---------- Thanh toán ----------
+
+# ---------- Khung giao diện: thanh bên và thanh trên ----------
+def todo_items(df_all):
+    bd = sv.bank_df()
+    n_bank = int(bd["match_status"].isin(["REVIEW", "UNMATCHED"]).sum()) if not bd.empty else 0
+    cnt = (lambda s: int((df_all["status"] == s).sum())) if not df_all.empty else (lambda s: 0)
+    items = [
+        (cnt("OVERDUE"), "khoản trễ hạn thanh toán", P_PAY),
+        (cnt("PAID_UNRECONCILED"), "khoản chờ đối soát", P_REC),
+        (n_bank, "giao dịch ngân hàng cần kiểm tra", P_REC),
+        (cnt("APPROVED"), "khoản đã duyệt, chưa lên lịch", P_PAY),
+        (cnt("UNDER_REVIEW"), "khoản chờ xác nhận", P_INC),
+    ]
+    return [i for i in items if i[0] > 0]
+
+
+def do_search():
+    st.session_state["l_q"] = st.session_state.get("top_q", "")
+    st.session_state["nav"] = P_INC
+
+
+def sidebar():
+    with st.sidebar:
+        st.markdown('<div class="cf-brand"><div class="lg">💸</div>CREATORFLOW</div>', unsafe_allow_html=True)
+        st.radio("Điều hướng", PAGES, key="nav", label_visibility="collapsed",
+                 format_func=lambda p: f":material/{ICONS[p]}: {p}")
+        st.markdown('<div class="cf-foot">Made with ❤️ for you</div>', unsafe_allow_html=True)
+
+
+def topbar(df_all):
+    u = st.session_state["user"]
+    items = todo_items(df_all)
+    n = sum(i[0] for i in items)
+    c = st.columns([3.2, 2.2, 2.7, 0.95, 0.8], vertical_alignment="center", gap="small")
+    c[0].text_input("Tìm", key="top_q", placeholder="🔍  Tìm khoản thu theo mã hoặc nội dung...", label_visibility="collapsed",
+                    on_change=do_search)
+    badge = '<span class="cf-guest">Dùng thử</span>' if u["guest"] else ""
+    c[2].markdown(f'<div class="cf-hello">Xin chào, <b>{html.escape(u["name"])}</b>{badge}</div>', unsafe_allow_html=True)
+    with c[3].popover("🔔" + (f" {n}" if n else ""), help="Việc cần làm"):
+        if not items:
+            st.caption("Không có việc tồn đọng 🎉")
+        for i, (cnt, label, page) in enumerate(items):
+            st.button(f"{cnt} {label}", key=f"bell_{i}", on_click=go, args=(page,), width="stretch")
+    with c[4].popover("👤", help="Tài khoản"):
+        if u["guest"]:
+            st.button("Tạo tài khoản", key="m_signup", width="stretch", on_click=logout, args=("Tạo tài khoản",))
+            st.button("Đăng nhập", key="m_login", width="stretch", on_click=logout)
+        else:
+            if st.button("Thông tin tài khoản", key="m_prof", width="stretch"):
+                dlg_profile()
+            st.button("Chuyển tài khoản", key="m_switch", width="stretch", on_click=logout, args=("Đăng nhập", True))
+            st.button("Đăng xuất", key="m_out", width="stretch", on_click=logout)
+
+
+# ---------- Hộp thoại thêm / sửa ----------
+SRC_ICONS = {"youtube": "▶️", "tiktok": "🎵", "facebook": "📘", "shopee": "🛍️", "lazada": "🛒", "instagram": "📸"}
+TYPE_ICONS = {"Content Creator": "🎬", "Affiliate Marketer": "🛒", "Freelancer": "💼", "Hợp đồng quảng cáo": "📝", "Khác": "💰"}
+
+
+def src_icon(s):
+    n = s["name"].lower()
+    return next((v for k, v in SRC_ICONS.items() if k in n), TYPE_ICONS.get(s["source_type"], "💰"))
+
+
+def source_form(sid=None):
+    s = next((x for x in db.list_sources() if x["id"] == sid), None) if sid else None
+    v = st.session_state.get("src_ver", 0)
+    k = lambda n: f"ds_{n}_{sid or 'new'}_{v}"
+    name = st.text_input("Tên nguồn thu", s["name"] if s else "", key=k("n"), max_chars=40, placeholder="VD: Shopee Affiliate")
+    c = st.columns(2)
+    types = db.SOURCE_TYPES
+    typ = c[0].selectbox("Loại hình", types, index=types.index(s["source_type"]) if s and s["source_type"] in types else 0, key=k("t"))
+    days = c[1].number_input("Hạn thanh toán (ngày sau khi duyệt)", 0, 365, int(s["pay_days"]) if s else 14, key=k("d"),
+                             help="Dùng để tự tính ngày dự kiến nhận tiền cho các khoản thu của nguồn này.")
+    rule = st.text_input("Ghi chú điều kiện nhận tiền", (s["pay_rule"] or "") if s else "", key=k("r"), max_chars=120,
+                         placeholder="Không bắt buộc")
+    errs = sv.validate_source(name, days, exclude_id=sid) if name.strip() else []
+    ui.show_msgs(errs)
+    b = st.columns([1, 1, 2.2])
+    if b[0].button("Hủy", key=k("cancel"), width="stretch"):
+        st.rerun()
+    if b[1].button("Lưu", type="primary", key=k("save"), width="stretch", disabled=not name.strip() or bool(errs)):
+        try:
+            if sid:
+                db.update_source(sid, name, typ, days, rule)
+                flash("Đã lưu nguồn thu.")
+            else:
+                db.add_source(name, typ, days, rule)
+                flash(f"Đã thêm nguồn **{name.strip()}**.")
+            bump("src_ver")
+        except ValueError as e:
+            flash(str(e), "error")
+        st.rerun()
+
+
+@st.dialog("Thêm nguồn thu")
+def dlg_source_new():
+    source_form(None)
+
+
+@st.dialog("Sửa nguồn thu")
+def dlg_source_edit(sid):
+    source_form(sid)
+
+
+@st.dialog("Thêm khoản thu", width="large")
+def dlg_income_add():
+    income_add_form(db.list_sources())
+
+
+@st.dialog("Nhập dữ liệu", width="large")
+def dlg_import():
+    import_section(db.list_sources())
+
+
+@st.dialog("Sửa khoản thu", width="large")
+def dlg_income_edit(iid):
+    inc = db.get_income(iid)
+    srcs = db.list_sources()
+    c1, c2 = st.columns(2)
+    ids = [s["id"] for s in srcs]
+    sid = c1.selectbox("Nguồn thu", ids, index=ids.index(inc["source_id"]), key=f"ei_src_{iid}",
+                       format_func=lambda i: next(s["name"] for s in srcs if s["id"] == i))
+    amount = c2.number_input("Số tiền (VND)", 0, sv.MAX_AMOUNT, int(inc["amount"]), 100_000, key=f"ei_amt_{iid}")
+    ui.words_box(amount)
+    title = c1.text_input("Nội dung", inc["title"] or "", key=f"ei_title_{iid}", max_chars=120)
+    gd = c2.date_input("Ngày phát sinh", date.fromisoformat(inc["generated_date"]), max_value=date.today(),
+                       format="DD/MM/YYYY", key=f"ei_gd_{iid}")
+    ex = c1.date_input("Hạn thanh toán dự kiến", date.fromisoformat(inc["expected_pay_date"] or inc["generated_date"]),
+                       format="DD/MM/YYYY", key=f"ei_ex_{iid}")
+    note = c2.text_input("Ghi chú", inc["note"] or "", key=f"ei_note_{iid}", max_chars=200)
+    errs, warns = sv.validate_income(sid, amount, gd, ex, "", title, exclude_id=iid)
+    if amount < inc["received_amount"]:
+        errs.append(f"Số tiền không được nhỏ hơn số đã thực nhận ({sv.vnd_base(inc['received_amount'])}).")
+    ui.show_msgs(errs, warns)
+    b = st.columns([1, 1, 2.2])
+    if b[0].button("Hủy", key=f"ei_cancel_{iid}", width="stretch"):
+        st.rerun()
+    if b[1].button("Lưu", type="primary", key=f"ei_save_{iid}", width="stretch", disabled=bool(errs)):
+        db.update_income(iid, sid, title, amount, gd, ex, note)
+        flash(f"Đã lưu khoản thu **{inc['code']}**.")
+        bump("tbl_ver")
+        st.rerun()
+
+
+# ---------- Tổng quan ----------
+def empty_state():
+    with st.container(border=True):
+        st.markdown('<div class="cf-empty"><div class="t">Chưa có dữ liệu</div>'
+                    '<div class="s">Bắt đầu bằng khoản thu đầu tiên, hoặc nạp dữ liệu mẫu để xem thử.</div></div>',
+                    unsafe_allow_html=True)
+        _, a, b, c3, _ = st.columns([0.6, 1.3, 1.3, 1.3, 0.6])
+        has_src = bool(db.list_sources())
+        a.button("Thêm khoản thu" if has_src else "Tạo nguồn thu đầu tiên", type="primary", width="stretch",
+                 on_click=go, args=(P_INC if has_src else P_SRC,), key="es_add")
+        if not has_src and b.button("Nạp dữ liệu mẫu", width="stretch", key="es_sample"):
+            load_sample()  # gọi trong thân script (không dùng on_click) để dùng đúng CSDL của tài khoản
+            st.rerun()
+        c3.button("Xem ví dụ có hướng dẫn", width="stretch", on_click=go, args=(P_GUIDE,), key="es_guide")
+
+
 def cashflow_chart(df):
     w = df[df["status"].isin(db.WAITING_PAY_SET)].copy()
-    w["remaining"] = (w["amount"] - w["received_amount"]) / 1e6
+    w["remaining"] = (w["amount"] - w["received_amount"]) / ui.unit_div()
     w = w[w["remaining"] > 0]
     if w.empty:
+        st.info("Không có khoản nào đang chờ tiền về.", icon="🎉")
         return
     days = (pd.to_datetime(w["expected_pay_date"]) - pd.Timestamp(date.today())).dt.days
 
@@ -680,14 +499,319 @@ def cashflow_chart(df):
     cf = w.groupby("Thời điểm", as_index=False)["remaining"].sum()
     cf["color"] = cf["Thời điểm"].map(lambda t: "Quá hạn" if t == "Đã quá hạn" else "Đúng hạn")
     fig = px.bar(cf, x="Thời điểm", y="remaining", color="color", category_orders={"Thời điểm": order},
-                 color_discrete_map={"Quá hạn": "#ef4444", "Đúng hạn": "#4f46e5"}, labels={"remaining": "Triệu đồng"})
-    fig.update_traces(hovertemplate="%{x}<br><b>%{y:,.2f} triệu đồng</b> dự kiến về<extra></extra>")
+                 color_discrete_map={"Quá hạn": "#ef4444", "Đúng hạn": ui.theme()["main"]}, labels={"remaining": ui.unit_label()})
+    fig.update_traces(hovertemplate="%{x}<br><b>%{y:,.2f} " + ui.unit_label() + "</b> dự kiến về<extra></extra>")
     fig.update_layout(bargap=0.4, showlegend=False)
-    st.plotly_chart(ui.style_fig(fig, "Tiền dự kiến về theo tuần"))
+    try:
+        fig.update_traces(marker_cornerradius=7)
+    except Exception:
+        pass
+    st.plotly_chart(ui.style_fig(fig, height=300))
+
+
+def period_range_ui(prefix, host=None):
+    host = host or st
+    period = host.radio("Kỳ xem", sv.PERIODS, horizontal=True, key=f"{prefix}_period", label_visibility="collapsed")
+    custom = None
+    if period == "Tùy chọn":
+        custom = st.date_input("Chọn khoảng ngày", (date.today() - timedelta(days=30), date.today()),
+                               format="DD/MM/YYYY", key=f"{prefix}_custom")
+    return sv.period_range(period, custom)
+
+
+def page_dashboard():
+    df_all = sv.income_df()
+    t = st.columns([2.9, 4.7, 1.6], vertical_alignment="center")
+    with t[0]:
+        ui.page_title("Tổng quan thu nhập")
+    sources = t[2].multiselect("Nguồn thu", sorted(df_all["source"].unique()) if not df_all.empty else [], key="d_src",
+                               placeholder="Tất cả nguồn thu", label_visibility="collapsed")
+    with t[1]:
+        start, end = period_range_ui("d", t[1])
+    st.write("")
+    if df_all.empty:
+        empty_state()
+        return
+    df = sv.filter_df(df_all, start, end, sources)
+    k = sv.kpis(df)
+    ps, pe = sv.prev_period(start, end)
+    kp = sv.kpis(sv.filter_df(df_all, ps, pe, sources)) if ps else None
+    th = ui.theme()
+    g = st.columns(4, gap="medium")
+    ui.gradient_kpi(g[0], "🪙", "Doanh thu phát sinh", vnd(k["generated"]), th["g1"], th["g2"],
+                    ui.pct_change(k["generated"], kp["generated"]) if kp else None)
+    ui.gradient_kpi(g[1], "✅", "Thu nhập được duyệt", vnd(k["approved"]), "#3b82f6", "#93c5fd")
+    ui.gradient_kpi(g[2], "⏳", "Còn chờ thanh toán", vnd(k["waiting"]), "#fb923c", "#fdba74")
+    ui.gradient_kpi(g[3], "🐷", "Đã thực nhận", vnd(k["received"]), "#22c55e", "#86efac",
+                    ui.pct_change(k["received"], kp["received"]) if kp else None)
+    st.write("")
+    if df.empty:
+        ui.empty_chart_note()
+        return
+    r1 = st.columns(3, gap="medium")
+    with r1[0], st.container(border=True):
+        ui.card_title("Thu nhập theo tháng")
+        ui.chart_monthly(df)
+    with r1[1], st.container(border=True):
+        ui.card_title("Cơ cấu nguồn thu")
+        ui.share_chart(df, "Doanh thu phát sinh")
+    with r1[2], st.container(border=True):
+        ui.card_title("Trạng thái khoản thu")
+        ui.chart_status(df)
+    st.write("")
+    r2 = st.columns(3, gap="medium")
+    with r2[0], st.container(border=True):
+        ui.card_title("Thu nhập theo nguồn")
+        ui.chart_by_source(df)
+    with r2[1], st.container(border=True):
+        ui.card_title("Tiến độ thu tiền")
+        parts = ui.chart_collection(df)
+        st.markdown(f"**Còn phải thu:** {vnd(parts['Chờ đối soát'] + parts['Còn chờ'] + parts['Trễ hạn'])}")
+    with r2[2], st.container(border=True):
+        ui.card_title("Dòng tiền dự kiến")
+        cashflow_chart(df)
+    st.write("")
+    r3 = st.columns(2, gap="medium")
+    with r3[0], st.container(border=True):
+        a = st.columns([3, 1.2], vertical_alignment="center")
+        with a[0]:
+            ui.card_title("Sắp đến hạn")
+        a[1].button("Xem tất cả", key="d_all_pay", on_click=go, args=(P_PAY,))
+        ui.upcoming_list(df)
+    with r3[1], st.container(border=True):
+        a = st.columns([3, 1.2], vertical_alignment="center")
+        with a[0]:
+            ui.card_title("Khoản thu gần đây")
+        a[1].button("Xem tất cả", key="d_all_inc", on_click=go, args=(P_INC,))
+        ui.recent_list(df)
+
+
+# ---------- Nguồn thu ----------
+def open_source_incomes(name):
+    st.session_state["l_src"] = [name]
+    st.session_state["nav"] = P_INC
+
+
+def page_sources():
+    t = st.columns([4, 1.5], vertical_alignment="center")
+    with t[0]:
+        ui.page_title("Nguồn thu")
+    if t[1].button("＋ Thêm nguồn thu", type="primary", key="src_add", width="stretch"):
+        dlg_source_new()
+    srcs = db.list_sources()
+    df = sv.income_df()
+    st.write("")
+    if not srcs:
+        with st.container(border=True):
+            st.markdown('<div class="cf-empty"><div class="t">Chưa có nguồn thu</div>'
+                        '<div class="s">Nguồn thu là nơi tiền đến từ đâu: YouTube, TikTok, khách hàng freelance...</div></div>',
+                        unsafe_allow_html=True)
+        return
+    live = df[df["status"] != "CANCELLED"] if not df.empty else df
+    with st.container(border=True):
+        c = st.columns(3)
+        c[0].markdown(f"**Số nguồn thu:** {len(srcs)}")
+        c[1].markdown(f"**Tổng doanh thu:** {vnd(live['amount'].sum() if len(live) else 0)}")
+        c[2].markdown(f"**Đã thực nhận:** {vnd(live['received_amount'].sum() if len(live) else 0)}")
+    st.write("")
+    for i in range(0, len(srcs), 3):
+        cols = st.columns(3, gap="medium")
+        for col, s in zip(cols, srcs[i:i + 3]):
+            d = live[live["source"] == s["name"]] if len(live) else live
+            with col, st.container(border=True):
+                st.markdown(
+                    f'<div class="cf-src"><div class="top"><div class="ic">{src_icon(s)}</div><div><div class="nm">{html.escape(s["name"])}</div>'
+                    f'<div class="tp">{html.escape(s["source_type"])} · hạn {s["pay_days"]} ngày</div></div></div>'
+                    f'<div class="amt">{vnd(d["amount"].sum() if len(d) else 0)}</div>'
+                    f'<div class="sub">Đã nhận {vnd(d["received_amount"].sum() if len(d) else 0)} · {len(d)} khoản</div></div>',
+                    unsafe_allow_html=True)
+                st.button("Xem khoản thu", key=f"srcgo_{s['id']}", on_click=open_source_incomes, args=(s["name"],),
+                          type="primary", width="stretch")
+                b = st.columns(2)
+                if b[0].button("Chỉnh sửa", key=f"srcedit_{s['id']}", width="stretch"):
+                    dlg_source_edit(s["id"])
+                if b[1].button("Xóa", key=f"srcdel_{s['id']}", width="stretch"):
+                    n = db.count_incomes_of_source(s["id"])
+                    dlg_delete("source", s["id"], f"nguồn '{s['name']}'",
+                               f"{n} khoản thu thuộc nguồn này sẽ bị xóa theo." if n else "")
+
+
+# ---------- Khoản thu ----------
+def page_incomes():
+    t = st.columns([3.2, 1.4, 1.6], vertical_alignment="center")
+    with t[0]:
+        ui.page_title("Quản lý khoản thu")
+    srcs = db.list_sources()
+    if t[1].button("Nhập dữ liệu", key="inc_import", width="stretch", disabled=not srcs):
+        dlg_import()
+    if t[2].button("＋ Thêm khoản thu", type="primary", key="inc_add", width="stretch", disabled=not srcs):
+        dlg_income_add()
+    st.write("")
+    if not srcs:
+        st.warning("Hãy tạo ít nhất một nguồn thu ở trang **Nguồn thu** trước.", icon="👉")
+        st.button("Tới trang Nguồn thu", on_click=go, args=(P_SRC,), key="inc_goto_src")
+        return
+    df = sv.income_df()
+    if df.empty:
+        with st.container(border=True):
+            st.markdown('<div class="cf-empty"><div class="t">Chưa có khoản thu nào</div>'
+                        '<div class="s">Bấm <b>＋ Thêm khoản thu</b> hoặc <b>Nhập dữ liệu</b> để bắt đầu.</div></div>',
+                        unsafe_allow_html=True)
+        return
+    with st.container(border=True):
+        c = st.columns([4.6, 1.5, 1.5, 2.1], vertical_alignment="center")
+        with c[0]:
+            start, end = period_range_ui("l", c[0])
+        fst = c[1].multiselect("Trạng thái", list(STATUS_LABEL), format_func=status_txt, key="l_st",
+                               placeholder="Tất cả trạng thái", label_visibility="collapsed")
+        fs = c[2].multiselect("Nguồn", sorted(df["source"].unique()), key="l_src", placeholder="Tất cả nguồn thu",
+                              label_visibility="collapsed")
+        q = c[3].text_input("Tìm kiếm", key="l_q", placeholder="🔍  Tìm theo mã, nội dung...", label_visibility="collapsed")
+    f = sv.filter_df(df, start, end, fs, fst)
+    if q.strip():
+        m = (f["code"].str.contains(q.strip(), case=False, na=False, regex=False)
+             | f["title"].fillna("").str.contains(q.strip(), case=False, na=False, regex=False))
+        f = f[m]
+    f = f.sort_values(["generated_date", "id"], ascending=False)
+    live = f[f["status"] != "CANCELLED"]
+    st.write("")
+    with st.container(border=True):
+        st.caption(f"Hiển thị {len(f)} khoản · Tổng {vnd(live['amount'].sum())} · Còn phải thu "
+                   f"{vnd((live['amount'] - live['received_amount']).sum())}")
+        ev = ui.income_table(f, f"inc_tbl_{st.session_state.get('tbl_ver', 0)}", selectable=True)
+    sel = ev.selection.rows if ev is not None else []
+    if sel and sel[0] < len(f):
+        income_detail(int(f.iloc[sel[0]]["id"]))
+    elif not f.empty:
+        st.caption("Bấm vào một dòng trong bảng để xem chi tiết, đổi trạng thái, sửa hoặc xóa.")
+
+
+def income_detail(iid):
+    inc = db.get_income(iid)
+    if not inc:
+        return
+    remaining = max(inc["amount"] - inc["received_amount"], 0)
+    exp = date.fromisoformat(inc["expected_pay_date"]).strftime("%d/%m/%Y") if inc["expected_pay_date"] else "-"
+    st.write("")
+    with st.container(border=True):
+        c = st.columns([4, 0.9, 0.9], vertical_alignment="center")
+        c[0].markdown(f"#### {inc['code']} · {inc['source_name']}" + (f" · {inc['title']}" if inc["title"] else ""))
+        if c[1].button("Sửa", key=f"ei_edit_{iid}", width="stretch"):
+            dlg_income_edit(iid)
+        if c[2].button("Xóa", key=f"ei_del_{iid}", width="stretch"):
+            dlg_delete("income", iid, f"khoản thu {inc['code']}")
+        st.markdown(f"Số tiền **{vnd(inc['amount'])}** · Đã nhận **{vnd(inc['received_amount'])}** · "
+                    f"Còn lại **{vnd(remaining)}** · Hạn dự kiến **{exp}**")
+        st.progress(min(inc["received_amount"] / inc["amount"], 1.0) if inc["amount"] else 0)
+        status_actions(iid, f"inc_{iid}")
+        with st.expander("Lịch sử thay đổi trạng thái"):
+            h = pd.DataFrame(db.history_of(iid))
+            h["from_status"] = h["from_status"].map(lambda s_: status_txt(s_) if isinstance(s_, str) and s_ else "—")
+            h["to_status"] = h["to_status"].map(status_txt)
+            st.dataframe(h[["changed_at", "from_status", "to_status", "note"]].rename(columns={
+                "changed_at": "Thời điểm", "from_status": "Từ", "to_status": "Sang", "note": "Ghi chú"}), hide_index=True)
+
+
+def income_add_form(srcs):
+    v = st.session_state.get("inc_ver", 0)
+    k = lambda n: f"ia_{n}_{v}"
+    ids = [s["id"] for s in srcs]
+    c1, c2 = st.columns(2)
+    sid = c1.selectbox("Nguồn thu", ids, format_func=lambda i: next(s["name"] for s in srcs if s["id"] == i), key=k("src"))
+    src = next(s for s in srcs if s["id"] == sid)
+    amount = c2.number_input("Số tiền (VND)", 0, sv.MAX_AMOUNT, 0, 100_000, key=k("amt"),
+                             help="Nhập số nguyên bằng VND, không dùng dấu chấm hay phẩy. VD: 8000000")
+    if amount > 0:
+        ui.words_box(amount)
+    gdate = c1.date_input("Ngày phát sinh", date.today(), max_value=date.today(), format="DD/MM/YYYY", key=k("gd"))
+    title = c2.text_input("Nội dung", max_chars=120, key=k("title"), placeholder="VD: Doanh thu quảng cáo tháng 10")
+    with st.expander("Tùy chọn khác"):
+        o1, o2, o3 = st.columns(3)
+        code = o1.text_input("Mã khoản thu", max_chars=20, key=k("code"),
+                             placeholder=f"Để trống = {db.next_code(src['name'])}",
+                             help="Mã dùng để đối soát. Nên ghi mã này vào nội dung chuyển khoản.")
+        status = o2.selectbox("Trạng thái ban đầu", ["GENERATED", "UNDER_REVIEW", "APPROVED"], format_func=status_txt,
+                              key=k("status"))
+        auto = o3.toggle(f"Tự tính hạn ({src['pay_days']} ngày)", value=True, key=k("auto"))
+        if auto:
+            exp = gdate + timedelta(days=int(src["pay_days"]))
+            st.caption(f"Hạn thanh toán dự kiến: {exp:%d/%m/%Y}")
+        else:
+            exp = st.date_input("Hạn thanh toán dự kiến", gdate + timedelta(days=14), format="DD/MM/YYYY", key=k("exp"))
+    errs, warns = sv.validate_income(sid, amount, gdate, exp, code, title)
+    if amount == 0:
+        errs = [e for e in errs if e != "Số tiền phải lớn hơn 0."]
+    dups = sv.find_duplicate_incomes(sid, amount, gdate) if amount > 0 else []
+    ui.show_msgs(errs, warns)
+    confirm = True
+    if dups:
+        st.warning(f"Đã có khoản cùng nguồn, số tiền và ngày: {', '.join(dups)}. Có thể bạn đang nhập trùng.", icon="🔁")
+        confirm = st.checkbox("Không phải khoản trùng, vẫn thêm", key=k("dup"))
+    ready = amount > 0 and not errs and confirm
+    b = st.columns([1, 1, 2.2])
+    if b[0].button("Hủy", key=k("cancel"), width="stretch"):
+        st.rerun()
+    if b[1].button("Lưu", type="primary", disabled=not ready, key=k("btn"), width="stretch"):
+        try:
+            iid = db.add_income(sid, amount, gdate, title, "GENERATED", code.strip().upper() or None, exp.isoformat())
+            if status != "GENERATED":
+                db.change_status(iid, status, "Trạng thái ban đầu")
+                with db.conn() as c:
+                    c.execute("UPDATE incomes SET expected_pay_date=? WHERE id=?", (exp.isoformat(), iid))
+            flash(f"Đã thêm khoản thu **{db.get_income(iid)['code']}** · {sv.vnd_base(amount)}.")
+            bump("inc_ver")
+            bump("tbl_ver")
+        except ValueError as e:
+            flash(str(e), "error")
+        st.rerun()
+
+
+# ---------- Cài đặt ----------
+def page_settings():
+    ui.page_title("Cài đặt")
+    st.write("")
+    code, rate = sv.cur()
+    with st.container(border=True):
+        ui.card_title("Cài đặt chung")
+        codes = list(sv.CURRENCIES)
+        new_code = st.selectbox("Đơn vị tiền tệ hiển thị", codes, index=codes.index(code), key="set_cur",
+                                format_func=lambda c_: sv.CURRENCIES[c_]["label"])
+        if new_code != "VND":
+            saved = db.get_setting(f"rate_{new_code}", str(sv.CURRENCIES[new_code]["rate"]))
+            new_rate = st.number_input(f"Tỷ giá: 1 {new_code} = ... VND", min_value=1.0, value=float(saved), step=100.0,
+                                       key=f"set_rate_{new_code}", help="Bạn tự đặt tỷ giá. Hệ thống chỉ quy đổi để hiển thị.")
+            if abs(new_rate - float(saved)) > 1e-9:
+                db.set_setting(f"rate_{new_code}", new_rate)
+                db.set_setting("rate", new_rate)
+                st.rerun()
+        if new_code != code:
+            db.set_setting("currency", new_code)
+            if new_code != "VND":
+                db.set_setting("rate", db.get_setting(f"rate_{new_code}", str(sv.CURRENCIES[new_code]["rate"])))
+            st.rerun()
+        st.caption("Số liệu nhập và lưu bằng **VND**. Khi chọn đơn vị khác, hệ thống chỉ quy đổi để hiển thị theo tỷ giá bạn đặt. "
+                   "Ô nhập số tiền luôn tính bằng VND.")
+    st.write("")
+    with st.container(border=True):
+        ui.card_title("Giao diện")
+        st.markdown("Màu sắc chủ đề")
+        names = list(ui.THEMES)
+        cur_theme = db.get_setting("theme", ui.DEFAULT_THEME)
+        pick = st.radio("Màu chủ đề", names, index=names.index(cur_theme) if cur_theme in names else 0, horizontal=True,
+                        key="set_theme", label_visibility="collapsed", format_func=lambda n: f"{ui.THEMES[n]['emoji']} {n}")
+        st.markdown('<div class="cf-swatch"></div>', unsafe_allow_html=True)
+        if pick != cur_theme:
+            db.set_setting("theme", pick)
+            st.rerun()
+    st.write("")
+    with st.container(border=True):
+        ui.card_title("Dữ liệu")
+        data_tools("set")
 
 
 def page_payments():
-    ui.hero("", "Thanh toán")
+    ui.page_title("Thanh toán")
+    st.write("")
     n = db.refresh_overdue()
     if n:
         st.warning(f"Hệ thống vừa đánh dấu {n} khoản **trễ hạn** do quá ngày dự kiến.", icon="🚨")
@@ -725,7 +849,8 @@ def page_payments():
 
 # ---------- Đối soát ----------
 def page_recon():
-    ui.hero("", "Đối soát", "Khớp khoản thu với giao dịch trên sao kê ngân hàng.")
+    ui.page_title("Đối soát", "Khớp khoản thu với giao dịch trên sao kê ngân hàng.")
+    st.write("")
     bd = sv.bank_df()
     n_new = int((bd["match_status"] == "NEW").sum()) if not bd.empty else 0
     n_rev = int(bd["match_status"].isin(["REVIEW", "UNMATCHED"]).sum()) if not bd.empty else 0
@@ -895,14 +1020,13 @@ def build_excel(df, live, k):
 def page_reports():
     df_all = sv.income_df()
     if df_all.empty:
-        title_only("Báo cáo")
+        ui.page_title("Báo cáo")
         st.info("Chưa có dữ liệu để lập báo cáo.", icon="📭")
         return
-    c = st.columns([3, 1.4, 2.2], vertical_alignment="center")
+    c = st.columns([2.2, 4, 1.8], vertical_alignment="center")
     with c[0]:
-        title_only("Báo cáo")
-    period = c[1].selectbox("Kỳ báo cáo", sv.PERIODS, key="r_period", format_func=lambda p: f"Kỳ: {p}",
-                            label_visibility="collapsed")
+        ui.page_title("Báo cáo")
+    period = c[1].radio("Kỳ báo cáo", sv.PERIODS, horizontal=True, key="r_period", label_visibility="collapsed")
     sources = c[2].multiselect("Nguồn thu", sorted(df_all["source"].unique()), key="r_src",
                                placeholder="Tất cả nguồn thu", label_visibility="collapsed")
     custom = None
@@ -923,6 +1047,7 @@ def page_reports():
     ui.kpi(cc[2], "Đã thực nhận", vnd(k["received"]), "", "#10b981")
     ui.kpi(cc[3], "Chờ thanh toán", vnd(k["waiting"]))
 
+    st.write("")
     xl, out = build_excel(df, live, k)
     bar = st.columns([1.7, 1.2, 1.7, 3.4], vertical_alignment="bottom")
     metric = bar[0].selectbox("Chỉ số", sv.METRICS, key="r_metric")
@@ -950,7 +1075,7 @@ def page_reports():
             tm = g.groupby(["key", "x"], as_index=False)["value"].sum().sort_values("key")
             tm["Tăng trưởng (%)"] = (tm["value"].pct_change() * 100).round(1)
             if len(tm) >= 2:
-                fig = px.line(tm.dropna(), x="x", y="Tăng trưởng (%)", markers=True, color_discrete_sequence=ui.PALETTE)
+                fig = px.line(tm.dropna(), x="x", y="Tăng trưởng (%)", markers=True, color_discrete_sequence=ui.palette())
                 fig.update_traces(hovertemplate="%{x}<br><b>%{y:+.1f}%</b> so với tháng trước<extra></extra>")
                 st.plotly_chart(ui.style_fig(fig, "Tăng trưởng theo tháng", unit="%"))
             else:
@@ -958,7 +1083,7 @@ def page_reports():
             tshow = tm[["x", "value", "Tăng trưởng (%)"]].copy()
             tshow["value"] = tshow["value"].round(1)
             tshow["Tăng trưởng (%)"] = tshow["Tăng trưởng (%)"].map(lambda v_: "—" if pd.isna(v_) else f"{v_:+.1f}%")
-            st.dataframe(tshow.rename(columns={"x": "Tháng", "value": "Giá trị (triệu đ)"}), hide_index=True)
+            st.dataframe(tshow.rename(columns={"x": "Tháng", "value": f"Giá trị ({ui.unit_label()})"}), hide_index=True)
         with r:
             d = live.dropna(subset=["paid_date", "expected_pay_date"]).copy()
             d["delay"] = (pd.to_datetime(d["paid_date"]) - pd.to_datetime(d["expected_pay_date"])).dt.days
@@ -1205,10 +1330,13 @@ def page_guide():
     st.caption("CreatorFlow không phải ví điện tử hay cổng thanh toán: hệ thống không giữ tiền và không chuyển tiền.")
 
 
+
 # ---------- Điều hướng ----------
 def main():
     user = st.session_state.get("user")
     if not user:
+        ui.set_theme(ui.DEFAULT_THEME)
+        sv.set_currency("VND", 1.0)
         auth_screen()
         return
     if user["guest"]:
@@ -1222,16 +1350,18 @@ def main():
     else:
         db.use_path(db.user_db_path(user["id"]))
         db.init_db()
+    ui.set_theme(db.get_setting("theme", ui.DEFAULT_THEME))
+    ccode = db.get_setting("currency", "VND")
+    sv.set_currency(ccode, db.get_setting("rate", str(sv.CURRENCIES.get(ccode, sv.CURRENCIES["VND"])["rate"])))
     db.refresh_overdue()
     ui.inject_css()
-    header()
     if "nav" not in st.session_state:
         st.session_state["nav"] = P_DASH
-    st.radio("Điều hướng", PAGES, horizontal=True, key="nav", label_visibility="collapsed")
-    st.markdown('<div class="cf-top"></div>', unsafe_allow_html=True)
+    sidebar()
+    topbar(sv.income_df())
     show_flash()
     {P_DASH: page_dashboard, P_SRC: page_sources, P_INC: page_incomes, P_PAY: page_payments,
-     P_REC: page_recon, P_REP: page_reports, P_GUIDE: page_guide}[st.session_state["nav"]]()
+     P_REC: page_recon, P_REP: page_reports, P_GUIDE: page_guide, P_SET: page_settings}[st.session_state["nav"]]()
 
 
 main()

@@ -1,4 +1,8 @@
-"""Thành phần giao diện dùng chung: CSS, thẻ số liệu, biểu đồ, bảng."""
+"""Giao diện dùng chung: chủ đề màu, CSS, thẻ số liệu, biểu đồ, bảng."""
+import html as _html
+from contextvars import ContextVar
+from datetime import date
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -6,6 +10,30 @@ import streamlit as st
 import services as sv
 from db import STATUS_LABEL
 from services import vnd
+
+# ---------- Chủ đề màu ----------
+THEMES = {
+    "Tím": dict(main="#7c4dff", dark="#5b21b6", light="#ede9fe", bg="#f6f3ff", g1="#8b5cf6", g2="#c4b5fd", emoji="🟣"),
+    "Hồng": dict(main="#ec4899", dark="#be185d", light="#fce7f3", bg="#fff5fa", g1="#f472b6", g2="#fbcfe8", emoji="🩷"),
+    "Xanh dương": dict(main="#3b82f6", dark="#1d4ed8", light="#dbeafe", bg="#f2f7ff", g1="#3b82f6", g2="#93c5fd", emoji="🔵"),
+    "Xanh lá": dict(main="#10b981", dark="#047857", light="#d1fae5", bg="#f1fbf6", g1="#34d399", g2="#a7f3d0", emoji="🟢"),
+    "Cam": dict(main="#f97316", dark="#c2410c", light="#ffedd5", bg="#fff8f1", g1="#fb923c", g2="#fed7aa", emoji="🟠"),
+}
+DEFAULT_THEME = "Tím"
+_THEME = ContextVar("cf_theme", default=DEFAULT_THEME)
+
+
+def set_theme(name):
+    _THEME.set(name if name in THEMES else DEFAULT_THEME)
+
+
+def theme():
+    return THEMES[_THEME.get()]
+
+
+def palette():
+    return [theme()["main"], "#0ea5e9", "#14b8a6", "#f59e0b", "#ec4899", "#a855f7", "#64748b", "#84cc16"]
+
 
 STATUS_EMOJI = {
     "GENERATED": "⚪", "UNDER_REVIEW": "🟡", "APPROVED": "🔵", "PENDING_PAYMENT": "🟣",
@@ -17,88 +45,78 @@ STATUS_COLORS = {
     "Chờ thanh toán": "#8b5cf6", "Đã thanh toán / chờ đối soát": "#06b6d4", "Đã nhận & đối soát": "#10b981",
     "Nhận một phần": "#84cc16", "Trễ hạn thanh toán": "#ef4444", "Tranh chấp": "#f97316", "Đã hủy": "#6b7280",
 }
-PALETTE = ["#4f46e5", "#0ea5e9", "#14b8a6", "#f59e0b", "#a855f7", "#64748b", "#ec4899", "#84cc16"]
+STATUS_HEX = {k: STATUS_COLORS[v] for k, v in STATUS_LABEL.items() if v in STATUS_COLORS}
 
 
 def status_txt(code):
     return f"{STATUS_EMOJI.get(code, '')} {STATUS_LABEL.get(code, code)}"
 
 
+# ---------- CSS ----------
 CSS = """
 <style>
-.block-container{padding-top:3.4rem;padding-bottom:3rem;max-width:1320px}
-#MainMenu{visibility:hidden} footer{visibility:hidden}
-.stAppDeployButton,[data-testid="stAppDeployButton"]{display:none}
-.cf-head{margin:0 0 16px}
-.cf-head .t{font-size:1.75rem;font-weight:800;line-height:1.2;letter-spacing:-.3px}
-.cf-head .s{margin-top:4px;font-size:.98rem;opacity:.68}
-.cf-asof{padding-top:8px;font-size:.92rem;opacity:.7}
-.cf-card{border:1px solid rgba(128,128,128,.26);border-radius:12px;padding:14px 16px;background:rgba(128,128,128,.055);height:100%}
-.cf-card .l{font-size:.86rem;opacity:.78;font-weight:600}
-.cf-card .v{font-size:1.5rem;font-weight:800;line-height:1.3;margin-top:3px}
-.cf-card .h{font-size:.78rem;opacity:.62;margin-top:3px;line-height:1.35}
-.cf-card.good{background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.5)}
-.cf-card.good .v{color:#059669}
-.cf-card.bad{background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.45)}
-.cf-card.bad .v{color:#dc2626}
-.cf-up{color:#059669;font-weight:700;font-size:.78rem;margin-top:3px} .cf-down{color:#dc2626;font-weight:700;font-size:.78rem;margin-top:3px}
-.cf-sec{font-size:1.15rem;font-weight:700;margin:26px 0 2px}
+@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap');
+.stApp,.stApp p,.stApp label,.stApp li,.stApp input,.stApp textarea,.stApp button,.stApp h1,.stApp h2,.stApp h3,
+.stApp [data-testid="stMarkdownContainer"],.stApp [data-baseweb="select"] div{font-family:'Quicksand','Source Sans 3','Segoe UI',sans-serif}
+.stApp{background:@BG@;color:#1f1b2e}
+[data-testid="stHeader"]{background:transparent}
+[data-testid="stToolbar"],#MainMenu,footer,.stAppDeployButton{display:none !important}
+.block-container{padding-top:1.1rem;padding-bottom:3rem;max-width:1440px}
+h1,h2,h3{color:@D@}
+
+/* ---- thanh bên ---- */
+[data-testid="stSidebar"]{background:linear-gradient(180deg,@M@ 0%,@D@ 100%) !important;min-width:250px}
+[data-testid="stSidebar"] *{color:#fff}
+[data-testid="stSidebar"] [data-testid="stSidebarHeader"]{padding-bottom:0}
+.cf-brand{text-align:center;padding:6px 0 18px;font-weight:800;letter-spacing:.5px;font-size:1.15rem}
+.cf-brand .lg{width:64px;height:64px;margin:0 auto 10px;border-radius:20px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:2rem}
+[data-testid="stSidebar"] [data-testid="stRadioGroup"]{flex-direction:column;flex-wrap:nowrap;gap:4px}
+[data-testid="stSidebar"] label[data-testid="stRadioOption"]{width:100%;border:0;border-radius:14px;padding:12px 14px;background:transparent}
+[data-testid="stSidebar"] label[data-testid="stRadioOption"]:hover{background:rgba(255,255,255,.13)}
+[data-testid="stSidebar"] label[data-testid="stRadioOption"][data-selected="true"]{background:rgba(255,255,255,.26)}
+[data-testid="stSidebar"] label[data-testid="stRadioOption"] p{color:#fff;font-weight:600;font-size:1rem}
+.cf-foot{position:fixed;bottom:14px;left:0;width:250px;text-align:center;font-size:.8rem;opacity:.85;color:#fff}
+
+/* ---- thanh trên ---- */
+.cf-hello{text-align:right;font-size:.98rem;padding-top:8px;white-space:nowrap}
+.cf-guest{display:inline-block;background:rgba(245,158,11,.18);color:#b45309;border-radius:99px;padding:2px 10px;font-size:.76rem;font-weight:700;margin-left:8px}
+[data-testid="stPopover"]>button{border-radius:999px !important;background:#fff;border:1px solid rgba(0,0,0,.06) !important;box-shadow:0 2px 8px rgba(80,50,160,.1)}
+[data-testid="stTextInput"] input{border-radius:14px}
+.stApp [data-testid="stTextInput"] div[data-baseweb="input"]{border-radius:999px;background:#fff;border:1px solid rgba(124,77,255,.12)}
+
+/* ---- tiêu đề, thẻ ---- */
+.cf-pt{font-size:1.9rem;font-weight:700;color:@D@;line-height:1.2;padding-top:4px}
+.cf-ps{font-size:.95rem;opacity:.65;margin-top:2px}
+.cf-ct{font-size:1.02rem;font-weight:700;color:@D@;margin:2px 0 2px}
+.cf-sec{font-size:1.1rem;font-weight:700;color:@D@;margin:22px 0 2px}
 .cf-sec-s{font-size:.88rem;opacity:.65;margin-bottom:8px}
-.cf-fun{margin:10px 0}.cf-fun-h{display:flex;justify-content:space-between;font-size:.9rem}
-.cf-bar{height:10px;border-radius:99px;background:rgba(128,128,128,.2);overflow:hidden;margin-top:5px}
-.cf-bar>div{height:100%;border-radius:99px}
-.cf-todo{display:flex;align-items:center;gap:12px;padding:9px 2px;border-bottom:1px solid rgba(128,128,128,.2);font-size:.93rem}
-.cf-todo .n{font-size:1.35rem;font-weight:800;min-width:30px;text-align:center}
-.cf-step{display:inline-block;background:#4f46e5;color:#fff;border-radius:99px;padding:1px 10px;font-size:.78rem;font-weight:700;margin-right:6px}
-.cf-words{background:rgba(16,185,129,.12);border-left:4px solid #10b981;border-radius:8px;padding:8px 12px;font-size:.92rem;margin:2px 0 8px}
-[data-testid="stSidebar"] .stRadio label{padding:6px 2px;font-size:1rem}
-div[data-testid="stMetric"]{background:rgba(128,128,128,.055);border-radius:12px;padding:10px 14px;border:1px solid rgba(128,128,128,.22)}
-button[kind="primary"]{font-weight:700}
-[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"],[data-testid="collapsedControl"]{display:none !important}
-.cf-logo{font-weight:800;font-size:1.2rem;letter-spacing:-.3px;padding-top:4px}
-.cf-logo i{display:inline-block;width:11px;height:11px;border-radius:50%;background:#2450e6;margin-right:9px}
-.cf-hello{text-align:right;font-size:.98rem;padding-top:6px}
-.cf-big{font-size:clamp(2.2rem,5vw,3.4rem);font-weight:800;line-height:1.08;letter-spacing:-1.2px;margin:46px 0 16px}
-.cf-lead{font-size:1.1rem;opacity:.7;max-width:34ch;margin:0 0 22px;line-height:1.55}
-.cf-points{list-style:none;padding:0;margin:0;font-size:1rem;opacity:.85}
-.cf-points li{margin:8px 0}.cf-points li:before{content:"✓";color:#059669;font-weight:800;margin-right:10px}
-.cf-guest{display:inline-block;background:rgba(245,158,11,.15);color:#b45309;border-radius:99px;padding:2px 10px;font-size:.78rem;font-weight:700;margin-left:8px}
-.cf-empty{text-align:center;padding:28px 10px}
-.cf-empty .t{font-size:1.25rem;font-weight:800;margin-bottom:4px}.cf-empty .s{opacity:.65;margin-bottom:14px}
-[data-testid="stRadioGroup"]{gap:6px;flex-wrap:wrap}
-label[data-testid="stRadioOption"]{padding:7px 16px;border:1px solid rgba(128,128,128,.3);border-radius:999px;margin:0;cursor:pointer}
-label[data-testid="stRadioOption"]>div>div:first-child{display:none}
-label[data-testid="stRadioOption"][data-selected="true"]{background:#2450e6;border-color:#2450e6}
-label[data-testid="stRadioOption"][data-selected="true"] p{color:#fff;font-weight:700}
-label[data-testid="stRadioOption"] p{font-size:.95rem;margin:0}
-[data-testid="stToolbar"]{display:none}
-button[kind^="primary"],button[data-testid^="stBaseButton-primary"]{background-color:#2450e6 !important;border-color:#2450e6 !important;color:#fff !important}
-button[kind^="primary"]:hover,button[data-testid^="stBaseButton-primary"]:hover{filter:brightness(1.1)}
-button[data-variant="segmented_control"][data-selected="true"]{background:rgba(36,80,230,.14) !important;border-color:#2450e6 !important}
-button[data-variant="segmented_control"][data-selected="true"] p{color:#2450e6 !important;font-weight:700}
-[data-testid="stTab"][data-selected="true"],[data-testid="stTab"][data-selected="true"] p{color:#2450e6 !important}
-.react-aria-SelectionIndicator{background-color:#2450e6 !important}
-.cf-h{position:relative;overflow:hidden;color:#fff;border-radius:20px;padding:22px 24px;min-height:236px;
-  background:linear-gradient(135deg,#1e3a8a 0%,#2450e6 52%,#7c3aed 100%);box-shadow:0 14px 34px rgba(36,80,230,.28)}
-.cf-h:after{content:"";position:absolute;right:-60px;top:-60px;width:210px;height:210px;border-radius:50%;background:rgba(255,255,255,.09)}
-.cf-h .l{font-size:.92rem;opacity:.85;font-weight:600}
-.cf-h .v{font-size:2.35rem;font-weight:800;letter-spacing:-.8px;line-height:1.15;margin:4px 0 8px}
-.cf-h .chip{display:inline-block;background:rgba(255,255,255,.18);border-radius:99px;padding:2px 11px;font-size:.8rem;font-weight:700;margin-right:6px}
-.cf-h .pbar{height:9px;border-radius:99px;background:rgba(255,255,255,.25);margin:16px 0 6px;overflow:hidden}
-.cf-h .pbar>div{height:100%;border-radius:99px;background:#fff}
-.cf-h .sub{font-size:.84rem;opacity:.88}
-.cf-h .foot{display:flex;gap:18px;margin-top:14px;font-size:.84rem}
-.cf-h .foot b{display:block;font-size:1.02rem}
-.cf-h .sp{position:absolute;right:18px;bottom:16px;opacity:.9}
-.cf-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;min-height:236px}
-.cf-k{position:relative;border:1px solid rgba(128,128,128,.22);border-radius:16px;padding:14px 16px;min-height:110px;
-  background:rgba(128,128,128,.045);box-shadow:0 2px 8px rgba(0,0,0,.04);transition:transform .15s,box-shadow .15s}
-.cf-k:hover{transform:translateY(-2px);box-shadow:0 10px 22px rgba(0,0,0,.1)}
-.cf-k .top{display:flex;align-items:center;gap:9px;font-size:.86rem;font-weight:600;opacity:.88}
-.cf-k .ic{width:30px;height:30px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-size:1rem}
-.cf-k .val{font-size:1.4rem;font-weight:800;margin-top:8px;letter-spacing:-.3px}
-.cf-k .sp{position:absolute;right:12px;bottom:10px}
-.cf-up-row{display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid rgba(128,128,128,.18)}
+[data-testid="stVerticalBlockBorderWrapper"]{background:#fff;border:1px solid rgba(124,77,255,.08) !important;border-radius:20px !important;box-shadow:0 6px 22px rgba(80,50,160,.07)}
+[data-testid="stDialog"] [data-testid="stVerticalBlockBorderWrapper"]{box-shadow:none}
+div[role="dialog"]{border-radius:22px !important}
+div[role="dialog"] h2{color:@D@;font-weight:700}
+
+/* ---- thẻ số liệu chuyển sắc ---- */
+.cf-g{display:flex;align-items:center;gap:12px;border-radius:20px;padding:16px 16px;color:#fff;min-height:96px;overflow:hidden;box-shadow:0 12px 26px rgba(0,0,0,.13)}
+.cf-g .ic{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center;font-size:1.45rem;flex:none}
+.cf-g>div:last-child{min-width:0}.cf-g .l{font-size:.88rem;font-weight:600;opacity:.96;white-space:nowrap}.cf-g .v{font-size:1.22rem;font-weight:800;line-height:1.25;white-space:nowrap}
+.cf-g .d{font-size:.75rem;font-weight:700;opacity:.92}
+.cf-card{border:1px solid rgba(124,77,255,.1);border-radius:16px;padding:14px 16px;background:#fff;box-shadow:0 4px 14px rgba(80,50,160,.06);height:100%}
+.cf-card .l{font-size:.86rem;opacity:.75;font-weight:600}.cf-card .v{font-size:1.4rem;font-weight:800;line-height:1.3;margin-top:3px}
+.cf-card .h{font-size:.78rem;opacity:.6;margin-top:3px}
+.cf-card.good{background:#ecfdf5;border-color:rgba(16,185,129,.4)}.cf-card.good .v{color:#059669}
+.cf-card.bad{background:#fef2f2;border-color:rgba(239,68,68,.4)}.cf-card.bad .v{color:#dc2626}
+.cf-up{color:#059669;font-weight:700;font-size:.78rem}.cf-down{color:#dc2626;font-weight:700;font-size:.78rem}
+
+/* ---- thẻ nguồn thu ---- */
+.cf-src .top{display:flex;align-items:center;gap:12px}
+.cf-src .ic{width:46px;height:46px;border-radius:14px;background:@L@;display:flex;align-items:center;justify-content:center;font-size:1.4rem;flex:none}
+.cf-src .nm{font-weight:700;font-size:1.05rem}.cf-src .tp{font-size:.8rem;opacity:.6}
+.cf-src .amt{font-size:1.5rem;font-weight:800;color:@D@;margin:12px 0 2px}.cf-src .sub{font-size:.82rem;opacity:.65;margin-bottom:8px}
+[class*="st-key-srcdel"] button{background:#ef4444 !important;border-color:#ef4444 !important;color:#fff !important}
+[class*="st-key-srcdel"] button *{color:#fff !important}
+
+/* ---- danh sách ---- */
+.cf-up-row{display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid rgba(124,77,255,.1)}
 .cf-up-row:last-child{border-bottom:0}
 .cf-up-row .dot{width:10px;height:10px;border-radius:50%;flex:none}
 .cf-up-row .m{flex:1;min-width:0;font-size:.93rem}
@@ -106,29 +124,70 @@ button[data-variant="segmented_control"][data-selected="true"] p{color:#2450e6 !
 .cf-up-row .r{text-align:right;font-size:.93rem}
 .cf-chip{display:inline-block;border-radius:99px;padding:1px 9px;font-size:.74rem;font-weight:700;margin-left:8px}
 .cf-chip.red{background:rgba(239,68,68,.14);color:#dc2626}.cf-chip.amb{background:rgba(245,158,11,.16);color:#b45309}
-.cf-chip.gry{background:rgba(128,128,128,.16);opacity:.9}
+.cf-chip.gry{background:rgba(128,128,128,.16)}
+
+/* ---- nút, lựa chọn dạng viên thuốc ---- */
+button[kind^="primary"],button[data-testid^="stBaseButton-primary"]{background:@M@ !important;border-color:@M@ !important;color:#fff !important;border-radius:999px !important;font-weight:700}
+button[kind^="primary"] *,button[data-testid^="stBaseButton-primary"] *{color:#fff !important}
+button[kind^="primary"]:hover,button[data-testid^="stBaseButton-primary"]:hover{filter:brightness(1.08)}
+button:disabled{opacity:.42 !important;filter:grayscale(.2)}
+button[kind="secondary"],button[data-testid="stBaseButton-secondary"]{border-radius:12px;border:1px solid rgba(124,77,255,.25);background:#fff;font-weight:600}
+[data-testid="stRadioGroup"]{gap:6px;flex-wrap:wrap}
+label[data-testid="stRadioOption"]{padding:5px 13px;border:1px solid rgba(124,77,255,.18);border-radius:999px;margin:0;cursor:pointer;background:#fff}
+label[data-testid="stRadioOption"]>div>div:first-child{display:none}
+label[data-testid="stRadioOption"][data-selected="true"]{background:@M@;border-color:@M@}
+label[data-testid="stRadioOption"][data-selected="true"] p{color:#fff;font-weight:700}
+label[data-testid="stRadioOption"] p{font-size:.92rem;margin:0}
+button[data-variant="segmented_control"][data-selected="true"]{background:@L@ !important;border-color:@M@ !important}
+button[data-variant="segmented_control"][data-selected="true"] p{color:@D@ !important;font-weight:700}
+[data-testid="stTab"][data-selected="true"],[data-testid="stTab"][data-selected="true"] p{color:@D@ !important}
+.react-aria-SelectionIndicator{background-color:@M@ !important}
+[data-testid="stProgress"] [role="progressbar"]>div>div{background:@M@}
+
+/* ---- khác ---- */
+.cf-words{background:#ecfdf5;border-left:4px solid #10b981;border-radius:8px;padding:8px 12px;font-size:.92rem;margin:2px 0 8px}
+.cf-step{display:inline-block;background:@M@;color:#fff;border-radius:99px;padding:1px 10px;font-size:.78rem;font-weight:700;margin-right:6px}
+.cf-empty{text-align:center;padding:28px 10px}.cf-empty .t{font-size:1.25rem;font-weight:800;margin-bottom:4px}.cf-empty .s{opacity:.65;margin-bottom:14px}
+.cf-logo{font-weight:800;font-size:1.2rem;letter-spacing:-.3px;padding-top:4px}
+.cf-logo i{display:inline-block;width:11px;height:11px;border-radius:50%;background:@M@;margin-right:9px}
+.cf-big{font-size:clamp(2.2rem,5vw,3.4rem);font-weight:800;line-height:1.08;letter-spacing:-1.2px;margin:46px 0 16px;color:@D@}
+.cf-lead{font-size:1.1rem;opacity:.7;max-width:34ch;margin:0 0 22px;line-height:1.55}
+.cf-points{list-style:none;padding:0;margin:0;font-size:1rem;opacity:.85}
+.cf-points li{margin:8px 0}.cf-points li:before{content:"✓";color:#059669;font-weight:800;margin-right:10px}
 .cf-st{display:flex;gap:12px;align-items:flex-start;padding:9px 4px}
 .cf-st .n{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:.85rem;flex:none;background:rgba(128,128,128,.22)}
 .cf-st.done .n{background:#10b981;color:#fff}.cf-st.todo{opacity:.5}.cf-st .s{font-size:.86rem;opacity:.75;margin-top:1px}
-.cf-st.cur .n{background:#2450e6;color:#fff}
-.cf-story{border-left:4px solid #2450e6;background:rgba(36,80,230,.07);border-radius:10px;padding:12px 16px;margin:8px 0 12px;line-height:1.55}
+.cf-st.cur .n{background:@M@;color:#fff}
+.cf-story{border-left:4px solid @M@;background:@L@;border-radius:10px;padding:12px 16px;margin:8px 0 12px;line-height:1.55}
 .cf-real{font-size:.84rem;opacity:.7;margin:4px 0 10px}
-.cf-why{border:1px solid rgba(128,128,128,.22);border-radius:16px;padding:18px 20px;height:100%;background:rgba(128,128,128,.04)}
-.cf-why .t{font-weight:800;font-size:1.02rem;margin:6px 0 4px}.cf-why .s{font-size:.9rem;opacity:.75;line-height:1.5}
-.cf-why .e{font-size:1.5rem}
-.cf-top{border-bottom:1px solid rgba(128,128,128,.22);padding-bottom:10px;margin-bottom:14px}
+.cf-why{border:1px solid rgba(124,77,255,.1);border-radius:18px;padding:18px 20px;height:100%;background:#fff;box-shadow:0 4px 14px rgba(80,50,160,.06)}
+.cf-why .t{font-weight:800;font-size:1.02rem;margin:6px 0 4px}.cf-why .s{font-size:.9rem;opacity:.75;line-height:1.5}.cf-why .e{font-size:1.5rem}
+.cf-swatch{height:12px;border-radius:99px;background:linear-gradient(90deg,@M@,@G2@);margin-top:8px}
+@media (max-width:900px){.cf-foot{display:none}}
 </style>
 """
 
 
 def inject_css():
-    st.markdown(CSS, unsafe_allow_html=True)
+    t = theme()
+    css = (CSS.replace("@BG@", t["bg"]).replace("@M@", t["main"]).replace("@D@", t["dark"])
+           .replace("@L@", t["light"]).replace("@G2@", t["g2"]))
+    st.markdown(css, unsafe_allow_html=True)
+
+
+# ---------- Thành phần giao diện ----------
+def page_title(text, sub=""):
+    s = f'<div class="cf-ps">{sub}</div>' if sub else ""
+    st.markdown(f'<div class="cf-pt">{text}</div>{s}', unsafe_allow_html=True)
 
 
 def hero(icon, title, subtitle=""):
-    sub = f'<div class="s">{subtitle}</div>' if subtitle else ""
-    st.markdown(f'<div class="cf-head" style="margin-bottom:{"16px" if subtitle else "6px"}"><div class="t">{title}</div>{sub}</div>',
-                unsafe_allow_html=True)
+    page_title(title, subtitle)
+    st.write("")
+
+
+def card_title(text):
+    st.markdown(f'<div class="cf-ct">{text}</div>', unsafe_allow_html=True)
 
 
 def section(title, sub=""):
@@ -136,93 +195,23 @@ def section(title, sub=""):
                 unsafe_allow_html=True)
 
 
+def gradient_kpi(col, emoji, label, value, c1, c2, delta=None):
+    d = ""
+    if delta is not None:
+        d = f'<div class="d">{"▲" if delta >= 0 else "▼"} {abs(delta):.1f}% so với kỳ trước</div>'
+    col.markdown(f'<div class="cf-g" style="background:linear-gradient(135deg,{c1},{c2})"><div class="ic">{emoji}</div>'
+                 f'<div><div class="l">{label}</div><div class="v">{value}</div>{d}</div></div>', unsafe_allow_html=True)
+
+
 def kpi(col, label, value, hint="", color=None, delta=None, tip=""):
-    """Thẻ số liệu trung tính; chỉ xanh (tiền đã về) hoặc đỏ (trễ hạn) được tô màu. tip = giải thích khi rê chuột."""
     tone = "good" if color == "#10b981" else "bad" if color == "#ef4444" else ""
     d = ""
     if delta is not None:
         cls = "cf-up" if delta >= 0 else "cf-down"
         d = f'<div class="{cls}">{"▲" if delta >= 0 else "▼"} {abs(delta):.1f}% so với kỳ trước</div>'
     h = f'<div class="h">{hint}</div>' if hint else ""
-    col.markdown(f'<div class="cf-card {tone}" title="{tip}"><div class="l">{label}</div><div class="v">{value}</div>'
-                 f'{h}{d}</div>', unsafe_allow_html=True)
-
-
-def sparkline(vals, color="#2450e6", w=104, h=34, uid="a"):
-    """Đường xu hướng mini bằng SVG (không cần thư viện)."""
-    vals = [float(v) for v in vals] or [0.0]
-    if len(vals) == 1:
-        vals = [vals[0], vals[0]]
-    mn, mx = min(vals), max(vals)
-    rng = (mx - mn) or 1.0
-    pts = [(i * (w - 6) / (len(vals) - 1) + 3, h - 5 - ((v - mn) / rng) * (h - 12)) for i, v in enumerate(vals)]
-    if mx == mn:
-        pts = [(x, h / 2) for x, _ in pts]
-    line = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
-    area = f"M{pts[0][0]:.1f},{h} L" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + f" L{pts[-1][0]:.1f},{h} Z"
-    gid = f"g{uid}"
-    return (f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}"><defs><linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1">'
-            f'<stop offset="0%" stop-color="{color}" stop-opacity=".35"/><stop offset="100%" stop-color="{color}" stop-opacity="0"/>'
-            f'</linearGradient></defs><path d="{area}" fill="url(#{gid})"/>'
-            f'<polyline points="{line}" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
-            f'<circle cx="{pts[-1][0]:.1f}" cy="{pts[-1][1]:.1f}" r="3" fill="{color}"/></svg>')
-
-
-def monthly_values(df, series, months=8):
-    """Tổng theo tháng (theo ngày phát sinh) của một Series giá trị, dùng cho đường xu hướng mini."""
-    if df.empty:
-        return [0.0]
-    d = pd.DataFrame({"m": df["generated_date"].str[:7], "v": series})
-    g = d.groupby("m")["v"].sum().sort_index()
-    return list(g.values[-months:]) or [0.0]
-
-
-def hero_card(col, received, generated, waiting, overdue, delta, spark_vals):
-    pct = (received / generated * 100) if generated else 0
-    chip = ""
-    if delta is not None:
-        chip = f'<span class="chip">{"▲" if delta >= 0 else "▼"} {abs(delta):.1f}% so với kỳ trước</span>'
-    over = f'<div><span style="opacity:.8">Trễ hạn</span><b style="color:#fecaca">{vnd(overdue)}</b></div>' if overdue > 0 else ""
-    col.markdown(
-        f'<div class="cf-h" title="Tiền đã khớp với sao kê ngân hàng"><div class="l">Đã thực nhận về tài khoản</div>'
-        f'<div class="v">{vnd(received)}</div><div>{chip}<span class="chip">{pct:.0f}% doanh thu phát sinh</span></div>'
-        f'<div class="pbar"><div style="width:{min(pct, 100):.1f}%"></div></div>'
-        f'<div class="foot"><div><span style="opacity:.8">Còn chờ thanh toán</span><b>{vnd(waiting)}</b></div>{over}</div>'
-        f'<div class="sp">{sparkline(spark_vals, "#ffffff", 120, 40, "hero")}</div></div>', unsafe_allow_html=True)
-
-
-def kpi_grid(items):
-    """Lưới 2x2 các thẻ nhỏ có đường xu hướng. items: (icon, label, value, color, tint, spark_vals, tip)."""
-    cards = ""
-    for i, (icon, label, value, color, tint, vals, tip) in enumerate(items):
-        cards += (f'<div class="cf-k" title="{tip}"><div class="top"><span class="ic" style="background:{tint};color:{color}">'
-                  f'{icon}</span>{label}</div><div class="val">{value}</div><div class="sp">{sparkline(vals, color, 96, 32, f"k{i}")}</div></div>')
-    st.markdown(f'<div class="cf-grid">{cards}</div>', unsafe_allow_html=True)
-
-
-def upcoming_list(df, limit=5):
-    """Danh sách khoản sắp đến hạn / trễ hạn, mỗi dòng có chấm màu và nhãn số ngày."""
-    import html as _h
-    from datetime import date as _d
-    w = df[df["status"].isin(["APPROVED", "PENDING_PAYMENT", "OVERDUE", "PARTIALLY_PAID"])].copy()
-    w["rem"] = w["amount"] - w["received_amount"]
-    w = w[w["rem"] > 0].sort_values("expected_pay_date").head(limit)
-    if w.empty:
-        st.success("Không có khoản nào đang chờ tiền về.", icon="🎉")
-        return
-    rows = ""
-    for _, r in w.iterrows():
-        days = (_d.fromisoformat(r["expected_pay_date"]) - _d.today()).days
-        if days < 0:
-            chip, cls, dot = f"Trễ {-days} ngày", "red", "#ef4444"
-        elif days == 0:
-            chip, cls, dot = "Hôm nay", "amb", "#f59e0b"
-        else:
-            chip, cls, dot = f"Còn {days} ngày", ("amb" if days <= 3 else "gry"), ("#f59e0b" if days <= 3 else "#94a3b8")
-        rows += (f'<div class="cf-up-row"><span class="dot" style="background:{dot}"></span><div class="m"><b>{_h.escape(r["code"])}</b>'
-                 f' · {_h.escape(r["source"])}<div class="s">{_h.escape(r["title"] or "")}</div></div>'
-                 f'<div class="r"><b>{vnd(r["rem"])}</b><span class="cf-chip {cls}">{chip}</span></div></div>')
-    st.markdown(rows, unsafe_allow_html=True)
+    col.markdown(f'<div class="cf-card {tone}" title="{tip}"><div class="l">{label}</div><div class="v">{value}</div>{h}{d}</div>',
+                 unsafe_allow_html=True)
 
 
 def pct_change(cur, prev):
@@ -232,8 +221,8 @@ def pct_change(cur, prev):
 
 
 def words_box(amount):
-    st.markdown(f'<div class="cf-words">💬 Bằng chữ: <b>{sv.vn_words(amount)}</b>'
-                f' &nbsp;·&nbsp; {vnd(amount)}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="cf-words">💬 Bằng chữ: <b>{sv.vn_words(amount)}</b> &nbsp;·&nbsp; {sv.vnd_base(amount)}</div>',
+                unsafe_allow_html=True)
 
 
 def show_msgs(errors=(), warns=()):
@@ -243,50 +232,48 @@ def show_msgs(errors=(), warns=()):
         st.warning(w, icon="⚠️")
 
 
-def funnel(rows):
-    base = max(rows[0][1], 1)
-    html = ""
-    for label, val, color in rows:
-        pct = val / base * 100
-        html += (f'<div class="cf-fun"><div class="cf-fun-h"><span>{label}</span><b>{vnd(val)} '
-                 f'<small style="opacity:.7">({pct:.0f}%)</small></b></div><div class="cf-bar">'
-                 f'<div style="width:{min(pct, 100):.1f}%;background:{color}"></div></div></div>')
-    st.markdown(html, unsafe_allow_html=True)
-
-
-def style_fig(fig, title=None, unit="triệu đồng"):
-    fig.update_layout(
-        title=dict(text=title, x=0, font=dict(size=16)) if title else None,
-        margin=dict(l=8, r=8, t=52 if title else 16, b=8), height=350,
-        legend=dict(orientation="h", y=-0.22, title=None), hovermode="closest",
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Inter, Segoe UI, Arial, sans-serif", size=13),
-        colorway=PALETTE,
-    )
-    fig.update_xaxes(showgrid=False, title=None)
-    fig.update_yaxes(gridcolor="rgba(128,128,128,.2)", title=unit, zeroline=False)
-    return fig
-
-
 def empty_chart_note():
     st.info("Không có dữ liệu trong bộ lọc hiện tại. Hãy nới rộng kỳ xem hoặc bỏ bớt điều kiện lọc.", icon="🔎")
 
 
-# ---------- Dữ liệu cho biểu đồ ----------
+# ---------- Biểu đồ ----------
+def unit_div():
+    code, rate = sv.cur()
+    return 1e6 if code == "VND" else rate
+
+
+def unit_label():
+    code, _ = sv.cur()
+    return "triệu đồng" if code == "VND" else code
+
+
+def style_fig(fig, title=None, unit=None, height=290):
+    fig.update_layout(
+        title=dict(text=title, x=0, font=dict(size=15)) if title else None,
+        margin=dict(l=6, r=6, t=40 if title else 10, b=6), height=height,
+        legend=dict(orientation="h", y=-0.2, title=None), hovermode="closest",
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Quicksand, Segoe UI, Arial, sans-serif", size=12, color="#3b3550"), colorway=palette())
+    fig.update_xaxes(showgrid=False, title=None)
+    fig.update_yaxes(gridcolor="rgba(124,77,255,.12)", title=unit if unit is not None else unit_label(), zeroline=False)
+    return fig
+
+
+def _hover():
+    return f"%{{y:,.2f}} {unit_label()}"
+
+
 def build_chart_df(df, metric, group, split=False):
     d = df.copy()
-    d["value"] = sv.metric_value(d, metric) / 1e6
+    d["value"] = sv.metric_value(d, metric) / unit_div()
     gd = pd.to_datetime(d["generated_date"])
     if group == "Tháng":
-        d["key"] = gd.dt.strftime("%Y-%m")
-        d["x"] = gd.dt.strftime("Th%m/%Y")
+        d["key"], d["x"] = gd.dt.strftime("%Y-%m"), gd.dt.strftime("Th%m/%Y")
     elif group == "Tuần":
         mon = gd - pd.to_timedelta(gd.dt.weekday, unit="D")
-        d["key"] = mon.dt.strftime("%Y-%m-%d")
-        d["x"] = mon.dt.strftime("Tuần %d/%m")
+        d["key"], d["x"] = mon.dt.strftime("%Y-%m-%d"), mon.dt.strftime("Tuần %d/%m")
     elif group == "Ngày":
-        d["key"] = gd.dt.strftime("%Y-%m-%d")
-        d["x"] = gd.dt.strftime("%d/%m")
+        d["key"], d["x"] = gd.dt.strftime("%Y-%m-%d"), gd.dt.strftime("%d/%m")
     elif group == "Nguồn thu":
         d["key"] = d["x"] = d["source"]
     else:
@@ -294,10 +281,7 @@ def build_chart_df(df, metric, group, split=False):
     color = "source" if (split and group in ("Tháng", "Tuần", "Ngày")) else None
     keys = ["key", "x"] + ([color] if color else [])
     g = d.groupby(keys, as_index=False)["value"].sum()
-    if group in ("Nguồn thu", "Trạng thái"):
-        g = g.sort_values("value", ascending=False)
-    else:
-        g = g.sort_values("key")
+    g = g.sort_values("value", ascending=False) if group in ("Nguồn thu", "Trạng thái") else g.sort_values("key")
     return g, color
 
 
@@ -311,8 +295,7 @@ def main_chart(df, metric, group, kind, split):
     cmap = STATUS_COLORS if group == "Trạng thái" else None
     ckey = color or ("x" if not time_group else None)
     kw = dict(x="x", y="value", color=ckey, category_orders={"x": order}, color_discrete_map=cmap,
-              color_discrete_sequence=PALETTE,
-              labels={"x": "", "value": "Triệu đồng", "source": "Nguồn"})
+              color_discrete_sequence=palette(), labels={"x": "", "value": unit_label(), "source": "Nguồn"})
     if kind == "Đường":
         fig = px.line(g, markers=True, **kw)
     elif kind == "Vùng" and time_group:
@@ -324,50 +307,159 @@ def main_chart(df, metric, group, kind, split):
             fig.update_traces(marker_cornerradius=7)
         except Exception:
             pass
-    fig.update_traces(hovertemplate="%{x}<br><b>%{y:,.2f} triệu đồng</b><extra>%{fullData.name}</extra>")
+    fig.update_traces(hovertemplate="%{x}<br><b>" + _hover() + "</b><extra>%{fullData.name}</extra>")
     if ckey == "x":
         fig.update_layout(showlegend=False)
-    st.plotly_chart(style_fig(fig, f"{metric} theo {group.lower()}"))
+    st.plotly_chart(style_fig(fig, f"{metric} theo {group.lower()}", height=340))
+
+
+def _donut(names, values, colors=None, cmap=None, center_label=""):
+    g = pd.DataFrame({"n": names, "v": values})
+    g = g[g["v"] > 0]
+    if g.empty:
+        st.info("Chưa có số liệu để vẽ.", icon="ℹ️")
+        return
+    fig = px.pie(g, names="n", values="v", hole=0.62, color="n", color_discrete_map=cmap,
+                 color_discrete_sequence=palette())
+    fig.update_traces(textposition="outside", textinfo="percent", marker=dict(line=dict(color="#fff", width=2)),
+                      hovertemplate="%{label}<br><b>%{value:,.2f} " + unit_label() + "</b> (%{percent})<extra></extra>")
+    total = g["v"].sum()
+    fig.update_layout(showlegend=True, legend=dict(orientation="h", y=-0.12, x=0.5, xanchor="center", font=dict(size=11)),
+                      annotations=[dict(text=f"<b>{total:,.1f}</b><br><span style='font-size:11px'>{center_label or unit_label()}</span>",
+                                        x=0.5, y=0.5, showarrow=False, font=dict(size=20, color="#3b3550"))])
+    st.plotly_chart(style_fig(fig, height=300))
 
 
 def share_chart(df, metric, title=None):
     d = df.copy()
-    d["value"] = sv.metric_value(d, metric) / 1e6
+    d["value"] = sv.metric_value(d, metric) / unit_div()
     g = d.groupby("source", as_index=False)["value"].sum()
-    g = g[g["value"] > 0]
-    if g.empty:
-        st.info("Chưa có số liệu để vẽ tỷ trọng.", icon="ℹ️")
+    _donut(g["source"], g["value"])
+
+
+def chart_status(df):
+    d = df[df["status"] != "CANCELLED"].copy()
+    d["lab"] = d["status"].map(STATUS_LABEL)
+    d["v"] = d["amount"] / unit_div()
+    g = d.groupby("lab", as_index=False)["v"].sum()
+    _donut(g["lab"], g["v"], cmap=STATUS_COLORS)
+
+
+def chart_monthly(df):
+    d = df[df["status"] != "CANCELLED"].copy()
+    gd = pd.to_datetime(d["generated_date"])
+    d["key"], d["x"] = gd.dt.strftime("%Y-%m"), gd.dt.strftime("Th%m/%Y")
+    g = d.groupby(["key", "x"], as_index=False).agg(**{"Phát sinh": ("amount", "sum"), "Đã nhận": ("received_amount", "sum")})
+    g = g.sort_values("key")
+    for c in ("Phát sinh", "Đã nhận"):
+        g[c] = g[c] / unit_div()
+    m = g.melt(id_vars=["key", "x"], value_vars=["Phát sinh", "Đã nhận"], var_name="Loại", value_name="v")
+    fig = px.bar(m, x="x", y="v", color="Loại", barmode="group", category_orders={"x": list(g["x"])},
+                 color_discrete_map={"Phát sinh": theme()["dark"], "Đã nhận": "#22c55e"})
+    fig.update_traces(hovertemplate="%{x}<br><b>" + _hover().replace("%{y", "%{y") + "</b><extra>%{fullData.name}</extra>")
+    fig.update_layout(bargap=0.3)
+    try:
+        fig.update_traces(marker_cornerradius=6)
+    except Exception:
+        pass
+    st.plotly_chart(style_fig(fig, height=300))
+
+
+def chart_by_source(df):
+    d = df[df["status"] != "CANCELLED"]
+    g = d.groupby("source", as_index=False).agg(**{"Phát sinh": ("amount", "sum"), "Đã nhận": ("received_amount", "sum")})
+    for c in ("Phát sinh", "Đã nhận"):
+        g[c] = g[c] / unit_div()
+    m = g.melt(id_vars="source", value_vars=["Phát sinh", "Đã nhận"], var_name="Loại", value_name="v")
+    fig = px.bar(m, y="source", x="v", color="Loại", barmode="group", orientation="h",
+                 color_discrete_map={"Phát sinh": theme()["dark"], "Đã nhận": "#22c55e"})
+    fig.update_traces(hovertemplate="%{y}<br><b>%{x:,.2f} " + unit_label() + "</b><extra>%{fullData.name}</extra>")
+    fig.update_layout(bargap=0.3)
+    fig.update_xaxes(title=unit_label(), gridcolor="rgba(124,77,255,.12)")
+    fig.update_yaxes(title=None, gridcolor="rgba(0,0,0,0)", autorange="reversed")
+    st.plotly_chart(style_fig(fig, height=300).update_yaxes(title=None))
+
+
+def chart_collection(df):
+    d = df[df["status"] != "CANCELLED"]
+    rem = d["amount"] - d["received_amount"]
+    parts = {
+        "Đã nhận": float(d["received_amount"].sum()),
+        "Chờ đối soát": float(rem[d["status"] == "PAID_UNRECONCILED"].sum()),
+        "Còn chờ": float(rem[d["status"].isin(["APPROVED", "PENDING_PAYMENT", "PARTIALLY_PAID"])].sum()),
+        "Trễ hạn": float(rem[d["status"] == "OVERDUE"].sum()),
+    }
+    if sum(parts.values()) <= 0:
+        st.info("Chưa có số liệu.", icon="ℹ️")
+        return parts
+    rows = pd.DataFrame({"Loại": list(parts), "v": [v / unit_div() for v in parts.values()], "y": ["Tiến độ"] * 4})
+    fig = px.bar(rows, x="v", y="y", color="Loại", orientation="h", barmode="stack",
+                 color_discrete_map={"Đã nhận": "#22c55e", "Chờ đối soát": "#06b6d4", "Còn chờ": "#f59e0b", "Trễ hạn": "#ef4444"})
+    fig.update_traces(hovertemplate="<b>%{x:,.2f} " + unit_label() + "</b><extra>%{fullData.name}</extra>")
+    fig.update_yaxes(visible=False)
+    fig.update_xaxes(title=unit_label(), gridcolor="rgba(124,77,255,.12)")
+    fig.update_layout(bargap=0.25)
+    st.plotly_chart(style_fig(fig, height=230).update_yaxes(visible=False))
+    return parts
+
+
+# ---------- Danh sách HTML ----------
+def upcoming_list(df, limit=5):
+    w = df[df["status"].isin(["APPROVED", "PENDING_PAYMENT", "OVERDUE", "PARTIALLY_PAID"])].copy()
+    w["rem"] = w["amount"] - w["received_amount"]
+    w = w[w["rem"] > 0].sort_values("expected_pay_date").head(limit)
+    if w.empty:
+        st.success("Không có khoản nào đang chờ tiền về.", icon="🎉")
         return
-    fig = px.pie(g, names="source", values="value", hole=0.64, color_discrete_sequence=PALETTE)
-    fig.update_traces(textposition="outside", textinfo="percent", marker=dict(line=dict(color="rgba(0,0,0,0)", width=2)),
-                      hovertemplate="%{label}<br><b>%{value:,.2f} triệu đồng</b> (%{percent})<extra></extra>")
-    total = g["value"].sum()
-    fig.update_layout(showlegend=True, legend=dict(orientation="h", y=-0.1, x=0.5, xanchor="center"),
-                      annotations=[dict(text=f"<b>{total:,.1f}</b><br><span style='font-size:12px'>triệu đồng</span>",
-                                        x=0.5, y=0.5, showarrow=False, font=dict(size=22))])
-    st.plotly_chart(style_fig(fig, title or f"Cơ cấu nguồn thu"))
+    rows = ""
+    for _, r in w.iterrows():
+        days = (date.fromisoformat(r["expected_pay_date"]) - date.today()).days
+        if days < 0:
+            chip, cls, dot = f"Trễ {-days} ngày", "red", "#ef4444"
+        elif days == 0:
+            chip, cls, dot = "Hôm nay", "amb", "#f59e0b"
+        else:
+            chip, cls, dot = f"Còn {days} ngày", ("amb" if days <= 3 else "gry"), ("#f59e0b" if days <= 3 else "#94a3b8")
+        rows += (f'<div class="cf-up-row"><span class="dot" style="background:{dot}"></span><div class="m"><b>{_html.escape(r["code"])}</b>'
+                 f' · {_html.escape(r["source"])}<div class="s">{_html.escape(r["title"] or "")}</div></div>'
+                 f'<div class="r"><b>{vnd(r["rem"])}</b><span class="cf-chip {cls}">{chip}</span></div></div>')
+    st.markdown(rows, unsafe_allow_html=True)
+
+
+def recent_list(df, limit=5):
+    w = df.sort_values(["generated_date", "id"], ascending=False).head(limit)
+    if w.empty:
+        st.caption("Chưa có khoản thu nào.")
+        return
+    rows = ""
+    for _, r in w.iterrows():
+        col = STATUS_HEX.get(r["status"], "#94a3b8")
+        rows += (f'<div class="cf-up-row"><span class="dot" style="background:{col}"></span><div class="m"><b>{_html.escape(r["code"])}</b>'
+                 f' · {_html.escape(r["source"])}<div class="s">{date.fromisoformat(r["generated_date"]):%d/%m/%Y} · {_html.escape(r["title"] or "")}</div></div>'
+                 f'<div class="r"><b style="color:#059669">+{vnd(r["amount"])}</b>'
+                 f'<span class="cf-chip" style="background:{col}22;color:{col}">{STATUS_LABEL.get(r["status"], "")}</span></div></div>')
+    st.markdown(rows, unsafe_allow_html=True)
 
 
 # ---------- Bảng ----------
 def income_table(df, key, selectable=False, days_left=False):
-    """Bảng khoản thu gọn: số tiền dạng số (sắp xếp đúng), ngày chuẩn, trạng thái có màu."""
     if df.empty:
         st.info("Chưa có khoản thu nào phù hợp.", icon="📭")
         return None
+    code, rate = sv.cur()
+    sym = sv.CURRENCIES[code]["symbol"]
     data = {
         "Mã": df["code"], "Nguồn": df["source"], "Nội dung": df["title"],
-        "Số tiền (đ)": df["amount"], "Còn lại (đ)": df["amount"] - df["received_amount"],
-        "Hạn dự kiến": pd.to_datetime(df["expected_pay_date"]),
-        "Trạng thái": df["status"].map(status_txt),
+        f"Số tiền ({sym})": df["amount"] / rate, f"Còn lại ({sym})": (df["amount"] - df["received_amount"]) / rate,
+        "Hạn dự kiến": pd.to_datetime(df["expected_pay_date"]), "Trạng thái": df["status"].map(status_txt),
     }
     if days_left:
         data["Còn (ngày)"] = (pd.to_datetime(df["expected_pay_date"]) - pd.Timestamp.today().normalize()).dt.days
     d = pd.DataFrame(data)
     money = st.column_config.NumberColumn(format="localized")
-    cfg = {"Số tiền (đ)": money, "Còn lại (đ)": money,
+    cfg = {f"Số tiền ({sym})": money, f"Còn lại ({sym})": money,
            "Hạn dự kiến": st.column_config.DateColumn(format="DD/MM/YYYY"),
-           "Mã": st.column_config.TextColumn(width="small"),
-           "Trạng thái": st.column_config.TextColumn(width="medium")}
+           "Mã": st.column_config.TextColumn(width="small"), "Trạng thái": st.column_config.TextColumn(width="medium")}
     kw = dict(hide_index=True, column_config=cfg, key=key)
     if selectable:
         return st.dataframe(d, on_select="rerun", selection_mode="single-row", **kw)

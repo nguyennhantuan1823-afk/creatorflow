@@ -152,6 +152,10 @@ CREATE TABLE IF NOT EXISTS bank_txns(
     suggestion TEXT DEFAULT '',
     imported_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS settings(
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS recon_log(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ts TEXT NOT NULL,
@@ -163,6 +167,18 @@ CREATE TABLE IF NOT EXISTS recon_log(
     note TEXT DEFAULT ''
 );
 """
+
+
+def get_setting(key, default=None):
+    with conn() as c:
+        r = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return r["value"] if r else default
+
+
+def set_setting(key, value):
+    with conn() as c:
+        c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                  (key, str(value)))
 
 
 def now():

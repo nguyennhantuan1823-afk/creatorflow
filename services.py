@@ -1,6 +1,7 @@
 """Nghiệp vụ: chuẩn hóa dữ liệu, đọc file, đối soát tự động, số liệu Dashboard/báo cáo."""
 import os
 import re
+from contextvars import ContextVar
 import threading
 import time
 import unicodedata
@@ -335,11 +336,54 @@ def kpis(df):
     )
 
 
-def vnd(x):
+CURRENCIES = {
+    "VND": dict(symbol="đ", label="VND (đ) · Đồng Việt Nam", dec=0, rate=1.0),
+    "USD": dict(symbol="$", label="USD ($) · Đô la Mỹ", dec=2, rate=25000.0),
+    "EUR": dict(symbol="€", label="EUR (€) · Euro", dec=2, rate=27500.0),
+    "JPY": dict(symbol="¥", label="JPY (¥) · Yên Nhật", dec=0, rate=170.0),
+}
+_CUR = ContextVar("cf_currency", default=("VND", 1.0))
+
+
+def set_currency(code, rate):
+    code = code if code in CURRENCIES else "VND"
+    try:
+        rate = float(rate)
+    except (TypeError, ValueError):
+        rate = CURRENCIES[code]["rate"]
+    _CUR.set((code, 1.0 if code == "VND" else (rate if rate > 0 else CURRENCIES[code]["rate"])))
+
+
+def cur():
+    """(mã tiền tệ hiển thị, tỷ giá: 1 đơn vị = bao nhiêu VND)."""
+    return _CUR.get()
+
+
+def _fmt_num(v, dec):
+    s = f"{v:,.{dec}f}"
+    return s.replace(",", "§").replace(".", ",").replace("§", ".")  # kiểu Việt Nam: 1.234,56
+
+
+def vnd_base(x):
+    """Luôn hiển thị bằng VND (dùng cho ô nhập liệu, vì dữ liệu được lưu bằng VND)."""
     try:
         return f"{float(x):,.0f}".replace(",", ".") + "đ"
     except Exception:
         return "-"
+
+
+def vnd(x):
+    """Hiển thị số tiền theo đơn vị tiền tệ người dùng chọn (dữ liệu gốc luôn lưu bằng VND)."""
+    code, rate = _CUR.get()
+    try:
+        v = float(x)
+    except Exception:
+        return "-"
+    if code == "VND":
+        return vnd_base(v)
+    c = CURRENCIES[code]
+    return f"{_fmt_num(v / rate, c['dec'])} {c['symbol']}"
+
 
 
 # ---------- Kiểm tra dữ liệu nhập ----------
@@ -469,7 +513,7 @@ def validate_source(name, pay_days, exclude_id=None):
 
 
 # ---------- Bộ lọc thời gian & chỉ số cho biểu đồ ----------
-PERIODS = ["Tất cả", "Tháng này", "30 ngày qua", "90 ngày qua", "Năm nay", "Tùy chọn"]
+PERIODS = ["Tất cả", "Tháng này", "Quý này", "Năm nay", "Tùy chọn"]
 METRICS = ["Doanh thu phát sinh", "Thu nhập được duyệt", "Tiền đã thực nhận", "Còn chờ thanh toán"]
 
 
@@ -477,6 +521,8 @@ def period_range(label, custom=None):
     t = date.today()
     if label == "Tháng này":
         return t.replace(day=1), t
+    if label == "Quý này":
+        return date(t.year, 3 * ((t.month - 1) // 3) + 1, 1), t
     if label == "30 ngày qua":
         return t - timedelta(days=29), t
     if label == "90 ngày qua":

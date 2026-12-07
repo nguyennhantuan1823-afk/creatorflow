@@ -48,6 +48,10 @@ STATUS_COLORS = {
 STATUS_HEX = {k: STATUS_COLORS[v] for k, v in STATUS_LABEL.items() if v in STATUS_COLORS}
 
 
+def plot(fig):
+    st.plotly_chart(fig, theme=None)
+
+
 def status_txt(code):
     return f"{STATUS_EMOJI.get(code, '')} {STATUS_LABEL.get(code, code)}"
 
@@ -59,13 +63,14 @@ CSS = """
 .stApp,.stApp p,.stApp label,.stApp li,.stApp input,.stApp textarea,.stApp button,.stApp h1,.stApp h2,.stApp h3,
 .stApp [data-testid="stMarkdownContainer"],.stApp [data-baseweb="select"] div{font-family:'Quicksand','Source Sans 3','Segoe UI',sans-serif}
 .stApp{background:@BG@;color:#1f1b2e}
-[data-testid="stHeader"]{background:transparent}
-[data-testid="stToolbar"],#MainMenu,footer,.stAppDeployButton{display:none !important}
-.block-container{padding-top:1.1rem;padding-bottom:3rem;max-width:1440px}
+[data-testid="stHeader"]{background:transparent;pointer-events:none}
+[data-testid="stHeader"] button,[data-testid="stExpandSidebarButton"],[data-testid="stSidebarCollapsedControl"]{pointer-events:auto}
+[data-testid="stToolbarActions"],[data-testid="stMainMenu"],#MainMenu,footer,.stAppDeployButton,[data-testid="stAppDeployButton"]{display:none !important}
+.block-container{padding-top:3.7rem;padding-bottom:3rem;max-width:1440px}
 h1,h2,h3{color:@D@}
 
 /* ---- thanh bên ---- */
-[data-testid="stSidebar"]{background:linear-gradient(180deg,@M@ 0%,@D@ 100%) !important;min-width:250px}
+[data-testid="stSidebar"]{background:linear-gradient(180deg,@M@ 0%,@D@ 100%) !important}
 [data-testid="stSidebar"] *{color:#fff}
 [data-testid="stSidebar"] [data-testid="stSidebarHeader"]{padding-bottom:0}
 .cf-brand{text-align:center;padding:6px 0 18px;font-weight:800;letter-spacing:.5px;font-size:1.15rem}
@@ -78,14 +83,14 @@ h1,h2,h3{color:@D@}
 .cf-foot{position:fixed;bottom:14px;left:0;width:250px;text-align:center;font-size:.8rem;opacity:.85;color:#fff}
 
 /* ---- thanh trên ---- */
-.cf-hello{text-align:right;font-size:.98rem;padding-top:8px;white-space:nowrap}
+.cf-hello{text-align:right;font-size:.98rem;white-space:nowrap}
 .cf-guest{display:inline-block;background:rgba(245,158,11,.18);color:#b45309;border-radius:99px;padding:2px 10px;font-size:.76rem;font-weight:700;margin-left:8px}
 [data-testid="stPopover"]>button{border-radius:999px !important;background:#fff;border:1px solid rgba(0,0,0,.06) !important;box-shadow:0 2px 8px rgba(80,50,160,.1)}
 [data-testid="stTextInput"] input{border-radius:14px}
 .stApp [data-testid="stTextInput"] div[data-baseweb="input"]{border-radius:999px;background:#fff;border:1px solid rgba(124,77,255,.12)}
 
 /* ---- tiêu đề, thẻ ---- */
-.cf-pt{font-size:1.9rem;font-weight:700;color:@D@;line-height:1.2;padding-top:4px}
+.cf-pt{font-size:clamp(1.45rem,2.1vw,1.9rem);white-space:nowrap;font-weight:700;color:@D@;line-height:1.2;padding-top:4px}
 .cf-ps{font-size:.95rem;opacity:.65;margin-top:2px}
 .cf-ct{font-size:1.02rem;font-weight:700;color:@D@;margin:2px 0 2px}
 .cf-sec{font-size:1.1rem;font-weight:700;color:@D@;margin:22px 0 2px}
@@ -100,6 +105,7 @@ div[role="dialog"] h2{color:@D@;font-weight:700}
 .cf-g .ic{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center;font-size:1.45rem;flex:none}
 .cf-g>div:last-child{min-width:0}.cf-g .l{font-size:.88rem;font-weight:600;opacity:.96;white-space:nowrap}.cf-g .v{font-size:1.22rem;font-weight:800;line-height:1.25;white-space:nowrap}
 .cf-g .d{font-size:.75rem;font-weight:700;opacity:.92}
+.cf-g{margin-bottom:1rem}
 .cf-card{border:1px solid rgba(124,77,255,.1);border-radius:16px;padding:14px 16px;background:#fff;box-shadow:0 4px 14px rgba(80,50,160,.06);height:100%}
 .cf-card .l{font-size:.86rem;opacity:.75;font-weight:600}.cf-card .v{font-size:1.4rem;font-weight:800;line-height:1.3;margin-top:3px}
 .cf-card .h{font-size:.78rem;opacity:.6;margin-top:3px}
@@ -164,6 +170,45 @@ button[data-variant="segmented_control"][data-selected="true"] p{color:@D@ !impo
 .cf-why .t{font-weight:800;font-size:1.02rem;margin:6px 0 4px}.cf-why .s{font-size:.9rem;opacity:.75;line-height:1.5}.cf-why .e{font-size:1.5rem}
 .cf-swatch{height:12px;border-radius:99px;background:linear-gradient(90deg,@M@,@G2@);margin-top:8px}
 @media (max-width:900px){.cf-foot{display:none}}
+
+/* ---- màu chữ và ô nhập luôn rõ, kể cả khi trình duyệt ở chế độ tối ---- */
+[data-testid="stWidgetLabel"],[data-testid="stWidgetLabel"] p,[data-testid="stWidgetLabel"] label{color:#1f1b2e}
+[data-testid="stMain"] input,[data-testid="stMain"] textarea,[data-testid="stDialog"] input,[data-testid="stDialog"] textarea{color:#1f1b2e !important;background:#fff !important;-webkit-text-fill-color:#1f1b2e}
+[data-testid="stMain"] input::placeholder,[data-testid="stDialog"] input::placeholder,[data-testid="stMain"] textarea::placeholder,[data-testid="stDialog"] textarea::placeholder{color:#9a93ad !important;-webkit-text-fill-color:#9a93ad !important;opacity:1}
+[data-testid="stMain"] [data-baseweb="select"]>div,[data-testid="stDialog"] [data-baseweb="select"]>div,[data-baseweb="input"],[data-baseweb="base-input"]{background:#fff !important;color:#1f1b2e}
+[data-baseweb="popover"] [role="listbox"],[data-baseweb="menu"]{background:#fff !important}
+[data-baseweb="popover"] li,[data-baseweb="menu"] li{color:#1f1b2e !important}
+[data-testid="stExpander"] summary,[data-testid="stExpander"] summary p{color:#1f1b2e}
+[data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{color:#6b6480}
+
+/* ---- thanh bên: nút mở lại luôn thấy được ---- */
+[data-testid="stExpandSidebarButton"],[data-testid="stSidebarCollapsedControl"]{display:flex !important;visibility:visible !important;opacity:1 !important;z-index:1000}
+[data-testid="stExpandSidebarButton"],[data-testid="stSidebarCollapsedControl"],[data-testid="stExpandSidebarButton"] button,[data-testid="stSidebarCollapsedControl"] button{background:@M@ !important;color:#fff !important;border-radius:999px !important;box-shadow:0 4px 12px rgba(0,0,0,.22);min-width:38px;min-height:38px;align-items:center;justify-content:center}
+[data-testid="stExpandSidebarButton"] svg,[data-testid="stSidebarCollapsedControl"] svg{color:#fff !important;fill:#fff !important}
+[data-testid="stSidebarCollapseButton"] button{color:#fff !important}
+
+/* ---- thanh trên và vùng bấm ---- */
+.st-key-topbar [data-testid="stPopover"] button{min-height:42px;width:100%}
+.st-key-topbar [data-testid="stColumn"]{min-width:0}
+.st-key-topbar [data-testid="stColumn"]:nth-child(1){flex:1 1 0 !important}
+.st-key-topbar [data-testid="stColumn"]:nth-child(2){flex:0 1 auto !important;width:auto !important}
+.st-key-topbar [data-testid="stColumn"]:nth-child(n+3){flex:0 0 84px !important;width:84px !important;min-width:84px !important}
+
+/* ---- co giãn theo kích thước màn hình ---- */
+@media (max-width:1250px){
+  [data-testid="stMain"] [data-testid="stHorizontalBlock"]{flex-wrap:wrap;row-gap:1rem}
+  [data-testid="stMain"] [data-testid="stColumn"]{min-width:calc(50% - 1rem) !important}
+  [data-testid="stMain"] .st-key-topbar [data-testid="stHorizontalBlock"]{flex-wrap:nowrap}
+  [data-testid="stMain"] .st-key-topbar [data-testid="stColumn"]{min-width:0 !important}
+  .cf-g .v{font-size:1.1rem}.cf-g .l{font-size:.8rem}.cf-g{padding:13px 14px}
+}
+@media (max-width:760px){
+  [data-testid="stMain"] [data-testid="stColumn"]{min-width:100% !important}
+  [data-testid="stMain"] .st-key-topbar [data-testid="stColumn"]{min-width:0 !important}
+  .cf-hello{display:none}
+  .block-container{padding-left:.9rem;padding-right:.9rem}
+  .cf-big{margin-top:18px}
+}
 </style>
 """
 
@@ -251,11 +296,12 @@ def style_fig(fig, title=None, unit=None, height=290):
     fig.update_layout(
         title=dict(text=title, x=0, font=dict(size=15)) if title else None,
         margin=dict(l=6, r=6, t=40 if title else 10, b=6), height=height,
-        legend=dict(orientation="h", y=-0.2, title=None), hovermode="closest",
+        legend=dict(orientation="h", y=-0.2, title=None, font=dict(color="#3b3550")), hovermode="closest",
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         font=dict(family="Quicksand, Segoe UI, Arial, sans-serif", size=12, color="#3b3550"), colorway=palette())
-    fig.update_xaxes(showgrid=False, title=None)
-    fig.update_yaxes(gridcolor="rgba(124,77,255,.12)", title=unit if unit is not None else unit_label(), zeroline=False)
+    fig.update_xaxes(showgrid=False, title=None, tickfont=dict(color="#4b4560"), linecolor="rgba(124,77,255,.2)", automargin=True)
+    fig.update_yaxes(gridcolor="rgba(124,77,255,.12)", title=unit if unit is not None else unit_label(), zeroline=False,
+                     tickfont=dict(color="#4b4560"), title_font=dict(color="#6b6480"), automargin=True)
     return fig
 
 
@@ -310,42 +356,25 @@ def main_chart(df, metric, group, kind, split):
     fig.update_traces(hovertemplate="%{x}<br><b>" + _hover() + "</b><extra>%{fullData.name}</extra>")
     if ckey == "x":
         fig.update_layout(showlegend=False)
-    st.plotly_chart(style_fig(fig, f"{metric} theo {group.lower()}", height=340))
+    plot(style_fig(fig, f"{metric} theo {group.lower()}", height=340))
 
 
-def _donut(names, values, colors=None, cmap=None, center_label=""):
-    g = pd.DataFrame({"n": names, "v": values})
+def _fig_donut(names, values, cmap=None, center_label=""):
+    g = pd.DataFrame({"n": list(names), "v": list(values)})
     g = g[g["v"] > 0]
     if g.empty:
-        st.info("Chưa có số liệu để vẽ.", icon="ℹ️")
-        return
-    fig = px.pie(g, names="n", values="v", hole=0.62, color="n", color_discrete_map=cmap,
-                 color_discrete_sequence=palette())
+        return None
+    fig = px.pie(g, names="n", values="v", hole=0.62, color="n", color_discrete_map=cmap, color_discrete_sequence=palette())
     fig.update_traces(textposition="outside", textinfo="percent", marker=dict(line=dict(color="#fff", width=2)),
                       hovertemplate="%{label}<br><b>%{value:,.2f} " + unit_label() + "</b> (%{percent})<extra></extra>")
     total = g["v"].sum()
     fig.update_layout(showlegend=True, legend=dict(orientation="h", y=-0.12, x=0.5, xanchor="center", font=dict(size=11)),
                       annotations=[dict(text=f"<b>{total:,.1f}</b><br><span style='font-size:11px'>{center_label or unit_label()}</span>",
                                         x=0.5, y=0.5, showarrow=False, font=dict(size=20, color="#3b3550"))])
-    st.plotly_chart(style_fig(fig, height=300))
+    return style_fig(fig, height=300)
 
 
-def share_chart(df, metric, title=None):
-    d = df.copy()
-    d["value"] = sv.metric_value(d, metric) / unit_div()
-    g = d.groupby("source", as_index=False)["value"].sum()
-    _donut(g["source"], g["value"])
-
-
-def chart_status(df):
-    d = df[df["status"] != "CANCELLED"].copy()
-    d["lab"] = d["status"].map(STATUS_LABEL)
-    d["v"] = d["amount"] / unit_div()
-    g = d.groupby("lab", as_index=False)["v"].sum()
-    _donut(g["lab"], g["v"], cmap=STATUS_COLORS)
-
-
-def chart_monthly(df):
+def _fig_monthly(df):
     d = df[df["status"] != "CANCELLED"].copy()
     gd = pd.to_datetime(d["generated_date"])
     d["key"], d["x"] = gd.dt.strftime("%Y-%m"), gd.dt.strftime("Th%m/%Y")
@@ -356,16 +385,16 @@ def chart_monthly(df):
     m = g.melt(id_vars=["key", "x"], value_vars=["Phát sinh", "Đã nhận"], var_name="Loại", value_name="v")
     fig = px.bar(m, x="x", y="v", color="Loại", barmode="group", category_orders={"x": list(g["x"])},
                  color_discrete_map={"Phát sinh": theme()["dark"], "Đã nhận": "#22c55e"})
-    fig.update_traces(hovertemplate="%{x}<br><b>" + _hover().replace("%{y", "%{y") + "</b><extra>%{fullData.name}</extra>")
+    fig.update_traces(hovertemplate="%{x}<br><b>" + _hover() + "</b><extra>%{fullData.name}</extra>")
     fig.update_layout(bargap=0.3)
     try:
         fig.update_traces(marker_cornerradius=6)
     except Exception:
         pass
-    st.plotly_chart(style_fig(fig, height=300))
+    return style_fig(fig, height=300)
 
 
-def chart_by_source(df):
+def _fig_by_source(df):
     d = df[df["status"] != "CANCELLED"]
     g = d.groupby("source", as_index=False).agg(**{"Phát sinh": ("amount", "sum"), "Đã nhận": ("received_amount", "sum")})
     for c in ("Phát sinh", "Đã nhận"):
@@ -375,31 +404,89 @@ def chart_by_source(df):
                  color_discrete_map={"Phát sinh": theme()["dark"], "Đã nhận": "#22c55e"})
     fig.update_traces(hovertemplate="%{y}<br><b>%{x:,.2f} " + unit_label() + "</b><extra>%{fullData.name}</extra>")
     fig.update_layout(bargap=0.3)
+    style_fig(fig, height=300)
     fig.update_xaxes(title=unit_label(), gridcolor="rgba(124,77,255,.12)")
     fig.update_yaxes(title=None, gridcolor="rgba(0,0,0,0)", autorange="reversed")
-    st.plotly_chart(style_fig(fig, height=300).update_yaxes(title=None))
+    return fig
 
 
-def chart_collection(df):
+def _collection_parts(df):
     d = df[df["status"] != "CANCELLED"]
     rem = d["amount"] - d["received_amount"]
-    parts = {
+    return {
         "Đã nhận": float(d["received_amount"].sum()),
         "Chờ đối soát": float(rem[d["status"] == "PAID_UNRECONCILED"].sum()),
         "Còn chờ": float(rem[d["status"].isin(["APPROVED", "PENDING_PAYMENT", "PARTIALLY_PAID"])].sum()),
         "Trễ hạn": float(rem[d["status"] == "OVERDUE"].sum()),
     }
-    if sum(parts.values()) <= 0:
-        st.info("Chưa có số liệu.", icon="ℹ️")
-        return parts
+
+
+def _fig_collection(parts):
     rows = pd.DataFrame({"Loại": list(parts), "v": [v / unit_div() for v in parts.values()], "y": ["Tiến độ"] * 4})
     fig = px.bar(rows, x="v", y="y", color="Loại", orientation="h", barmode="stack",
                  color_discrete_map={"Đã nhận": "#22c55e", "Chờ đối soát": "#06b6d4", "Còn chờ": "#f59e0b", "Trễ hạn": "#ef4444"})
     fig.update_traces(hovertemplate="<b>%{x:,.2f} " + unit_label() + "</b><extra>%{fullData.name}</extra>")
+    fig.update_layout(bargap=0.25)
+    style_fig(fig, height=230)
     fig.update_yaxes(visible=False)
     fig.update_xaxes(title=unit_label(), gridcolor="rgba(124,77,255,.12)")
-    fig.update_layout(bargap=0.25)
-    st.plotly_chart(style_fig(fig, height=230).update_yaxes(visible=False))
+    return fig
+
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def _cached_fig(kind, data, theme_name, code, rate, extra=""):
+    """Dựng biểu đồ có lưu đệm. theme_name/code/rate nằm trong khóa nên đổi màu hoặc tiền tệ sẽ dựng lại."""
+    if kind == "monthly":
+        return _fig_monthly(data)
+    if kind == "by_source":
+        return _fig_by_source(data)
+    if kind == "status":
+        d = data[data["status"] != "CANCELLED"].copy()
+        d["lab"] = d["status"].map(STATUS_LABEL)
+        d["v"] = d["amount"] / unit_div()
+        g = d.groupby("lab", as_index=False)["v"].sum()
+        return _fig_donut(g["lab"], g["v"], cmap=STATUS_COLORS)
+    if kind == "share":
+        d = data.copy()
+        d["value"] = sv.metric_value(d, extra) / unit_div()
+        g = d.groupby("source", as_index=False)["value"].sum()
+        return _fig_donut(g["source"], g["value"])
+    if kind == "collection":
+        return _fig_collection(data)
+    return None
+
+
+def _show(kind, data, extra="", empty="Chưa có số liệu để vẽ."):
+    code, rate = sv.cur()
+    fig = _cached_fig(kind, data, _THEME.get(), code, rate, extra)
+    if fig is None:
+        st.info(empty, icon="ℹ️")
+    else:
+        plot(fig)
+
+
+def share_chart(df, metric, title=None):
+    _show("share", df, metric)
+
+
+def chart_status(df):
+    _show("status", df)
+
+
+def chart_monthly(df):
+    _show("monthly", df)
+
+
+def chart_by_source(df):
+    _show("by_source", df)
+
+
+def chart_collection(df):
+    parts = _collection_parts(df)
+    if sum(parts.values()) <= 0:
+        st.info("Chưa có số liệu.", icon="ℹ️")
+    else:
+        _show("collection", parts)
     return parts
 
 

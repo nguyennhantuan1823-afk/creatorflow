@@ -1,5 +1,6 @@
 """CreatorFlow - Quản lý và đối soát vòng đời thu nhập đa nền tảng.
 Chạy:  streamlit run app.py"""
+import functools
 import html
 import io
 import json
@@ -19,7 +20,15 @@ from db import STATUS_LABEL, TRANSITIONS
 from services import vnd
 from ui import status_txt
 
-st.set_page_config(page_title="CreatorFlow", page_icon="💸", layout="wide", initial_sidebar_state="expanded")
+try:  # ép giao diện sáng kể cả khi trình duyệt hoặc hệ điều hành đang ở chế độ tối
+    from streamlit import config as _cfg
+    for _k, _v in {"theme.base": "light", "theme.primaryColor": "#7c4dff", "theme.backgroundColor": "#f6f3ff",
+                   "theme.secondaryBackgroundColor": "#ffffff", "theme.textColor": "#1f1b2e"}.items():
+        _cfg.set_option(_k, _v)
+except Exception:
+    pass
+
+st.set_page_config(page_title="CreatorFlow", page_icon="💸", layout="wide", initial_sidebar_state="auto")
 
 P_DASH, P_SRC, P_INC, P_PAY = "Tổng quan", "Nguồn thu", "Khoản thu", "Thanh toán"
 P_REC, P_REP, P_GUIDE, P_SET = "Đối soát", "Báo cáo", "Hướng dẫn", "Cài đặt"
@@ -28,6 +37,44 @@ ICONS = {P_DASH: "home", P_SRC: "account_balance_wallet", P_INC: "swap_horiz", P
          P_REC: "fact_check", P_REP: "bar_chart", P_GUIDE: "help", P_SET: "settings"}
 GROUPS = ["Tháng", "Tuần", "Ngày", "Nguồn thu", "Trạng thái"]
 KINDS = ["Cột", "Đường", "Vùng"]
+
+
+def apply_context():
+    """Thiết lập CSDL, chủ đề và tiền tệ của người đang đăng nhập.
+    Phải gọi ở đầu mỗi lần chạy, và cả bên trong hộp thoại (hộp thoại chạy riêng, không qua main())."""
+    user = st.session_state.get("user")
+    if not user:
+        return False
+    db.use_path(db.session_path(user["sid"]) if user["guest"] else db.user_db_path(user["id"]))
+    ui.set_theme(db.get_setting("theme", ui.DEFAULT_THEME))
+    ccode = db.get_setting("currency", "VND")
+    sv.set_currency(ccode, db.get_setting("rate", str(sv.CURRENCIES.get(ccode, sv.CURRENCIES["VND"])["rate"])))
+    return True
+
+
+def ctx_dialog(title, **kw):
+    """Giống st.dialog nhưng luôn thiết lập ngữ cảnh người dùng trước khi chạy."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapped(*a, **k):
+            apply_context()
+            return fn(*a, **k)
+        return st.dialog(title, **kw)(wrapped)
+    return deco
+
+
+def ensure_db():
+    """Chỉ tạo bảng một lần cho mỗi phiên (tránh làm lại ở mọi lần chạy)."""
+    key = str(db.current_path())
+    if st.session_state.get("_db_ready") != key:
+        db.init_db()
+        st.session_state["_db_ready"] = key
+
+
+def get_df():
+    """Bảng khoản thu, chỉ đọc CSDL một lần cho mỗi lần chạy."""
+    df = st.session_state.get("_run_df")
+    return df if df is not None else get_df()
 
 
 def flash(msg, kind="success"):
@@ -136,7 +183,7 @@ def data_tools(prefix):
         st.rerun()
 
 
-@st.dialog("Tài khoản")
+@ctx_dialog("Tài khoản")
 def dlg_profile():
     u = st.session_state["user"]
     if u["guest"]:
@@ -170,7 +217,7 @@ def dlg_profile():
         data_tools("dp")
 
 
-@st.dialog("Xác nhận xóa")
+@ctx_dialog("Xác nhận xóa")
 def dlg_delete(kind, rid, label, extra=""):
     st.warning(f"Bạn sắp xóa **{label}**. {extra} Không thể hoàn tác.", icon="⚠️")
     c1, c2 = st.columns(2)
@@ -341,32 +388,32 @@ def sidebar():
         st.markdown('<div class="cf-brand"><div class="lg">💸</div>CREATORFLOW</div>', unsafe_allow_html=True)
         st.radio("Điều hướng", PAGES, key="nav", label_visibility="collapsed",
                  format_func=lambda p: f":material/{ICONS[p]}: {p}")
-        st.markdown('<div class="cf-foot">Made with ❤️ for you</div>', unsafe_allow_html=True)
+        st.markdown('<div class="cf-foot">One Place, All Income.</div>', unsafe_allow_html=True)
 
 
 def topbar(df_all):
     u = st.session_state["user"]
     items = todo_items(df_all)
     n = sum(i[0] for i in items)
-    c = st.columns([3.2, 2.2, 2.7, 0.95, 0.8], vertical_alignment="center", gap="small")
-    c[0].text_input("Tìm", key="top_q", placeholder="🔍  Tìm khoản thu theo mã hoặc nội dung...", label_visibility="collapsed",
-                    on_change=do_search)
     badge = '<span class="cf-guest">Dùng thử</span>' if u["guest"] else ""
-    c[2].markdown(f'<div class="cf-hello">Xin chào, <b>{html.escape(u["name"])}</b>{badge}</div>', unsafe_allow_html=True)
-    with c[3].popover("🔔" + (f" {n}" if n else ""), help="Việc cần làm"):
-        if not items:
-            st.caption("Không có việc tồn đọng 🎉")
-        for i, (cnt, label, page) in enumerate(items):
-            st.button(f"{cnt} {label}", key=f"bell_{i}", on_click=go, args=(page,), width="stretch")
-    with c[4].popover("👤", help="Tài khoản"):
-        if u["guest"]:
-            st.button("Tạo tài khoản", key="m_signup", width="stretch", on_click=logout, args=("Tạo tài khoản",))
-            st.button("Đăng nhập", key="m_login", width="stretch", on_click=logout)
-        else:
-            if st.button("Thông tin tài khoản", key="m_prof", width="stretch"):
-                dlg_profile()
-            st.button("Chuyển tài khoản", key="m_switch", width="stretch", on_click=logout, args=("Đăng nhập", True))
-            st.button("Đăng xuất", key="m_out", width="stretch", on_click=logout)
+    with st.container(key="topbar"):
+        c = st.columns([4, 2.6, 0.9, 0.9], vertical_alignment="center", gap="small")
+        c[0].text_input("Tìm", key="top_q", placeholder="🔍  Tìm khoản thu...", label_visibility="collapsed", on_change=do_search)
+        c[1].markdown(f'<div class="cf-hello">Xin chào, <b>{html.escape(u["name"])}</b>{badge}</div>', unsafe_allow_html=True)
+        with c[2].popover("🔔" + (f" {n}" if n else ""), help="Việc cần làm", width="stretch"):
+            if not items:
+                st.caption("Không có việc tồn đọng 🎉")
+            for i, (cnt, label, page) in enumerate(items):
+                st.button(f"{cnt} {label}", key=f"bell_{i}", on_click=go, args=(page,), width="stretch")
+        with c[3].popover("👤", help="Tài khoản", width="stretch"):
+            if u["guest"]:
+                st.button("Tạo tài khoản", key="m_signup", width="stretch", on_click=logout, args=("Tạo tài khoản",))
+                st.button("Đăng nhập", key="m_login", width="stretch", on_click=logout)
+            else:
+                if st.button("Thông tin tài khoản", key="m_prof", width="stretch"):
+                    dlg_profile()
+                st.button("Chuyển tài khoản", key="m_switch", width="stretch", on_click=logout, args=("Đăng nhập", True))
+                st.button("Đăng xuất", key="m_out", width="stretch", on_click=logout)
 
 
 # ---------- Hộp thoại thêm / sửa ----------
@@ -410,27 +457,27 @@ def source_form(sid=None):
         st.rerun()
 
 
-@st.dialog("Thêm nguồn thu")
+@ctx_dialog("Thêm nguồn thu")
 def dlg_source_new():
     source_form(None)
 
 
-@st.dialog("Sửa nguồn thu")
+@ctx_dialog("Sửa nguồn thu")
 def dlg_source_edit(sid):
     source_form(sid)
 
 
-@st.dialog("Thêm khoản thu", width="large")
+@ctx_dialog("Thêm khoản thu", width="large")
 def dlg_income_add():
     income_add_form(db.list_sources())
 
 
-@st.dialog("Nhập dữ liệu", width="large")
+@ctx_dialog("Nhập dữ liệu", width="large")
 def dlg_import():
     import_section(db.list_sources())
 
 
-@st.dialog("Sửa khoản thu", width="large")
+@ctx_dialog("Sửa khoản thu", width="large")
 def dlg_income_edit(iid):
     inc = db.get_income(iid)
     srcs = db.list_sources()
@@ -506,7 +553,7 @@ def cashflow_chart(df):
         fig.update_traces(marker_cornerradius=7)
     except Exception:
         pass
-    st.plotly_chart(ui.style_fig(fig, height=300))
+    ui.plot(ui.style_fig(fig, height=300))
 
 
 def period_range_ui(prefix, host=None):
@@ -520,14 +567,12 @@ def period_range_ui(prefix, host=None):
 
 
 def page_dashboard():
-    df_all = sv.income_df()
-    t = st.columns([2.9, 4.7, 1.6], vertical_alignment="center")
-    with t[0]:
-        ui.page_title("Tổng quan thu nhập")
-    sources = t[2].multiselect("Nguồn thu", sorted(df_all["source"].unique()) if not df_all.empty else [], key="d_src",
+    df_all = get_df()
+    ui.page_title("Tổng quan thu nhập")
+    t = st.columns([4.6, 1.9], vertical_alignment="center")
+    sources = t[1].multiselect("Nguồn thu", sorted(df_all["source"].unique()) if not df_all.empty else [], key="d_src",
                                placeholder="Tất cả nguồn thu", label_visibility="collapsed")
-    with t[1]:
-        start, end = period_range_ui("d", t[1])
+    start, end = period_range_ui("d", t[0])
     st.write("")
     if df_all.empty:
         empty_state()
@@ -599,7 +644,7 @@ def page_sources():
     if t[1].button("＋ Thêm nguồn thu", type="primary", key="src_add", width="stretch"):
         dlg_source_new()
     srcs = db.list_sources()
-    df = sv.income_df()
+    df = get_df()
     st.write("")
     if not srcs:
         with st.container(border=True):
@@ -651,7 +696,7 @@ def page_incomes():
         st.warning("Hãy tạo ít nhất một nguồn thu ở trang **Nguồn thu** trước.", icon="👉")
         st.button("Tới trang Nguồn thu", on_click=go, args=(P_SRC,), key="inc_goto_src")
         return
-    df = sv.income_df()
+    df = get_df()
     if df.empty:
         with st.container(border=True):
             st.markdown('<div class="cf-empty"><div class="t">Chưa có khoản thu nào</div>'
@@ -815,7 +860,7 @@ def page_payments():
     n = db.refresh_overdue()
     if n:
         st.warning(f"Hệ thống vừa đánh dấu {n} khoản **trễ hạn** do quá ngày dự kiến.", icon="🚨")
-    df = sv.income_df()
+    df = get_df()
     if df.empty:
         st.info("Chưa có khoản thu nào.", icon="📭")
         return
@@ -932,7 +977,7 @@ def page_recon():
     ui.section(f"Cần kiểm tra ({len(todo)})")
     if todo.empty:
         st.success("Không có giao dịch nào cần kiểm tra.", icon="🎉")
-    incs = sv.income_df()
+    incs = get_df()
     open_incs = incs[incs["status"].isin(db.AWAITING_MONEY_SET)] if not incs.empty else incs
     for _, t in todo.iterrows():
         with st.container(border=True):
@@ -1018,16 +1063,15 @@ def build_excel(df, live, k):
 
 
 def page_reports():
-    df_all = sv.income_df()
+    df_all = get_df()
     if df_all.empty:
         ui.page_title("Báo cáo")
         st.info("Chưa có dữ liệu để lập báo cáo.", icon="📭")
         return
-    c = st.columns([2.2, 4, 1.8], vertical_alignment="center")
-    with c[0]:
-        ui.page_title("Báo cáo")
-    period = c[1].radio("Kỳ báo cáo", sv.PERIODS, horizontal=True, key="r_period", label_visibility="collapsed")
-    sources = c[2].multiselect("Nguồn thu", sorted(df_all["source"].unique()), key="r_src",
+    ui.page_title("Báo cáo")
+    c = st.columns([4.6, 1.9], vertical_alignment="center")
+    period = c[0].radio("Kỳ báo cáo", sv.PERIODS, horizontal=True, key="r_period", label_visibility="collapsed")
+    sources = c[1].multiselect("Nguồn thu", sorted(df_all["source"].unique()), key="r_src",
                                placeholder="Tất cả nguồn thu", label_visibility="collapsed")
     custom = None
     if period == "Tùy chọn":
@@ -1077,7 +1121,7 @@ def page_reports():
             if len(tm) >= 2:
                 fig = px.line(tm.dropna(), x="x", y="Tăng trưởng (%)", markers=True, color_discrete_sequence=ui.palette())
                 fig.update_traces(hovertemplate="%{x}<br><b>%{y:+.1f}%</b> so với tháng trước<extra></extra>")
-                st.plotly_chart(ui.style_fig(fig, "Tăng trưởng theo tháng", unit="%"))
+                ui.plot(ui.style_fig(fig, "Tăng trưởng theo tháng", unit="%"))
             else:
                 st.info("Cần dữ liệu từ 2 tháng trở lên để tính tăng trưởng.", icon="ℹ️")
             tshow = tm[["x", "value", "Tăng trưởng (%)"]].copy()
@@ -1097,7 +1141,7 @@ def page_reports():
                 fig = px.bar(slow, x="source", y="delay", color="Mức", labels={"source": "", "delay": "Số ngày"},
                              color_discrete_map={"Đúng hạn / sớm": "#10b981", "Trễ nhẹ (1–7 ngày)": "#f59e0b", "Trễ nhiều (>7 ngày)": "#ef4444"})
                 fig.update_traces(hovertemplate="%{x}<br><b>%{y:.1f} ngày</b> so với hạn dự kiến<extra></extra>")
-                st.plotly_chart(ui.style_fig(fig, "Số ngày trễ trung bình (âm = trả sớm)", unit="ngày"))
+                ui.plot(ui.style_fig(fig, "Số ngày trễ trung bình (âm = trả sớm)", unit="ngày"))
                 st.dataframe(slow.rename(columns={"source": "Nguồn", "delay": "Số ngày trễ TB", "od": "Khoản đang trễ"}).drop(columns=["Mức"]).round(1),
                              hide_index=True)
 
@@ -1254,7 +1298,7 @@ def guide_example():
                         unsafe_allow_html=True)
 
     if inc:
-        d1 = sv.income_df()
+        d1 = get_df()
         d1 = d1[d1["code"] == sc["code"]]
         k = sv.kpis(d1)
         st.markdown("**Con số của riêng khoản ví dụ này** (cùng một khoản tiền, di chuyển qua từng bước)")
@@ -1344,21 +1388,20 @@ def main():
             db.cleanup_sessions()
             st.session_state["_cleaned"] = True
         db.use_path(db.session_path(user["sid"]))
-        db.init_db()
+        ensure_db()
         if st.session_state.pop("guest_seed", False):
             db.seed_sample()
     else:
         db.use_path(db.user_db_path(user["id"]))
-        db.init_db()
-    ui.set_theme(db.get_setting("theme", ui.DEFAULT_THEME))
-    ccode = db.get_setting("currency", "VND")
-    sv.set_currency(ccode, db.get_setting("rate", str(sv.CURRENCIES.get(ccode, sv.CURRENCIES["VND"])["rate"])))
+        ensure_db()
+    apply_context()
     db.refresh_overdue()
     ui.inject_css()
     if "nav" not in st.session_state:
         st.session_state["nav"] = P_DASH
     sidebar()
-    topbar(sv.income_df())
+    st.session_state["_run_df"] = sv.income_df()
+    topbar(get_df())
     show_flash()
     {P_DASH: page_dashboard, P_SRC: page_sources, P_INC: page_incomes, P_PAY: page_payments,
      P_REC: page_recon, P_REP: page_reports, P_GUIDE: page_guide, P_SET: page_settings}[st.session_state["nav"]]()

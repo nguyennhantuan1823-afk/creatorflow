@@ -15,7 +15,7 @@ import string
 import threading
 import time
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import db
 
@@ -36,10 +36,11 @@ STORE_DOWN = ("Không kết nối được kho lưu tài khoản. Hãy thử l�
 
 class StorageError(Exception):
     """Kho lưu tài khoản (Google Sheets hoặc SQLite) không dùng được."""
-
+  
+VN_TZ = timezone(timedelta(hours=7))
 
 def now():
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.now(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
 
 
 # ---------------------------------------------------------------- băm mật khẩu

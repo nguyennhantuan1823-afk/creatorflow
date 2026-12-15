@@ -12,6 +12,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+import admin_ui
 import auth
 import db
 import services as sv
@@ -35,6 +36,9 @@ P_REC, P_REP, P_GUIDE, P_SET = "Đối soát", "Báo cáo", "Hướng dẫn", "C
 PAGES = [P_DASH, P_SRC, P_INC, P_PAY, P_REC, P_REP, P_GUIDE, P_SET]
 ICONS = {P_DASH: "home", P_SRC: "account_balance_wallet", P_INC: "swap_horiz", P_PAY: "schedule",
          P_REC: "fact_check", P_REP: "bar_chart", P_GUIDE: "help", P_SET: "settings"}
+A_DASH, A_USERS, A_LOGS, A_SYS = "Tổng quan quản trị", "Người dùng", "Nhật ký", "Hệ thống"
+ADMIN_PAGES = [A_DASH, A_USERS, A_LOGS, A_SYS]
+ICONS.update({A_DASH: "dashboard", A_USERS: "group", A_LOGS: "history", A_SYS: "dns"})
 GROUPS = ["Tháng", "Tuần", "Ngày", "Nguồn thu", "Trạng thái"]
 KINDS = ["Cột", "Đường", "Vùng"]
 
@@ -106,11 +110,11 @@ def pick_income(df, key, label="Chọn khoản thu"):
 
 
 def start_guest():
-    st.session_state["user"] = {"id": None, "name": "Khách", "email": "", "guest": True, "sid": uuid.uuid4().hex[:12]}
+    st.session_state["user"] = {"id": None, "name": "Khách", "email": "", "role": "user", "guest": True, "sid": uuid.uuid4().hex[:12]}
     st.session_state["guest_seed"] = True
 
 
-def logout(mode="Đăng nhập", keep_email=False):
+def logout(mode="Đăng nhập", keep_email=False, notice=None):
     """Đăng xuất: xóa toàn bộ trạng thái phiên. Chỉ giữ email gợi ý khi 'Chuyển tài khoản'."""
     last = (st.session_state.get("user") or {}).get("email", "")
     for k in list(st.session_state.keys()):
@@ -118,6 +122,22 @@ def logout(mode="Đăng nhập", keep_email=False):
     st.session_state["auth_mode"] = mode
     if keep_email and last:
         st.session_state["last_email"] = last
+    if notice:
+        st.session_state["auth_notice"] = notice
+
+
+def set_mode(mode):
+    """Quản trị viên chuyển qua lại giữa giao diện quản trị và giao diện người dùng."""
+    st.session_state["mode"] = mode
+    st.session_state["nav"] = ADMIN_PAGES[0] if mode == "admin" else P_DASH
+
+
+def enter(user):
+    """Bắt đầu phiên đăng nhập; quản trị viên vào thẳng giao diện quản trị."""
+    st.session_state["user"] = user
+    st.session_state["last_email"] = user["email"]
+    st.session_state["mode"] = "admin" if user.get("role") == "admin" else "user"
+    st.session_state["nav"] = ADMIN_PAGES[0] if user.get("role") == "admin" else P_DASH
 
 
 def auth_screen():
@@ -133,9 +153,17 @@ def auth_screen():
         st.write("")
         st.write("")
         with st.container(border=True):
+            notice = st.session_state.pop("auth_notice", None)
+            if notice:
+                st.warning(notice, icon="⚠️")
+            ann = auth.announcement()
+            if ann:
+                st.info(ann, icon="📣")
             mode = st.radio("Chế độ", ["Đăng nhập", "Tạo tài khoản"], horizontal=True, key="auth_mode",
                             label_visibility="collapsed")
-            if mode == "Đăng nhập":
+            if mode == "Tạo tài khoản" and not auth.registration_open():
+                st.info("Hệ thống đang tạm đóng đăng ký tài khoản mới. Bạn vẫn có thể dùng thử không cần tài khoản.", icon="🔒")
+            elif mode == "Đăng nhập":
                 with st.form("login_form", border=False):
                     email = st.text_input("Email", value=st.session_state.get("last_email", ""),
                                           placeholder="ten@email.com", autocomplete="email")
@@ -146,8 +174,7 @@ def auth_screen():
                     if err:
                         st.error(err)
                     else:
-                        st.session_state["user"] = user
-                        st.session_state["last_email"] = user["email"]
+                        enter(user)
                         st.rerun()
             else:
                 with st.form("signup_form", border=False):
@@ -162,9 +189,9 @@ def auth_screen():
                     if err:
                         st.error(err)
                     else:
-                        st.session_state["user"] = user
-                        st.session_state["last_email"] = user["email"]
-                        flash(f"Chào mừng {user['name']}! Hãy bắt đầu với khoản thu đầu tiên.")
+                        enter(user)
+                        flash(f"Chào mừng {user['name']}!" + (" Bạn đang ở giao diện quản trị." if user["role"] == "admin"
+                                                              else " Hãy bắt đầu với khoản thu đầu tiên."))
                         st.rerun()
             st.button("Dùng thử không cần tài khoản", width="stretch", on_click=start_guest, key="guest_btn")
         st.caption("Bản demo: mật khẩu được băm và lưu phía máy chủ. Không nên dùng mật khẩu quan trọng.")
@@ -383,12 +410,28 @@ def do_search():
     st.session_state["nav"] = P_INC
 
 
-def sidebar():
+def sidebar(pages=None, admin=False):
+    pages = pages or PAGES
     with st.sidebar:
-        st.markdown('<div class="cf-brand"><div class="lg">💸</div>CREATORFLOW</div>', unsafe_allow_html=True)
-        st.radio("Điều hướng", PAGES, key="nav", label_visibility="collapsed",
+        badge = '<div style="font-size:.7rem;font-weight:700;letter-spacing:1.5px;opacity:.9;margin-top:4px">QUẢN TRỊ VIÊN</div>' if admin else ""
+        st.markdown(f'<div class="cf-brand"><div class="lg">{"🛡️" if admin else "💸"}</div>CREATORFLOW{badge}</div>', unsafe_allow_html=True)
+        st.radio("Điều hướng", pages, key="nav", label_visibility="collapsed",
                  format_func=lambda p: f":material/{ICONS[p]}: {p}")
         st.markdown('<div class="cf-foot">One Place, All Income.</div>', unsafe_allow_html=True)
+
+
+def topbar_admin(u):
+    with st.container(key="topbar"):
+        c = st.columns([5, 2.8, 0.9], vertical_alignment="center", gap="small")
+        c[0].markdown('<div class="cf-hello" style="text-align:left"><span class="cf-guest" style="background:rgba(124,77,255,.15);color:#5b21b6">'
+                      'Chế độ quản trị</span></div>', unsafe_allow_html=True)
+        c[1].markdown(f'<div class="cf-hello">Xin chào, <b>{html.escape(u["name"])}</b></div>', unsafe_allow_html=True)
+        with c[2].popover("👤", help="Tài khoản", width="stretch"):
+            if st.button("Thông tin tài khoản", key="ma_prof", width="stretch"):
+                dlg_profile()
+            st.button("Dùng như người dùng", key="ma_user", width="stretch", on_click=set_mode, args=("user",))
+            st.button("Chuyển tài khoản", key="ma_switch", width="stretch", on_click=logout, args=("Đăng nhập", True))
+            st.button("Đăng xuất", key="ma_out", width="stretch", on_click=logout)
 
 
 def topbar(df_all):
@@ -412,6 +455,8 @@ def topbar(df_all):
             else:
                 if st.button("Thông tin tài khoản", key="m_prof", width="stretch"):
                     dlg_profile()
+                if u.get("role") == "admin":
+                    st.button("Về giao diện quản trị", key="m_admin", width="stretch", on_click=set_mode, args=("admin",))
                 st.button("Chuyển tài khoản", key="m_switch", width="stretch", on_click=logout, args=("Đăng nhập", True))
                 st.button("Đăng xuất", key="m_out", width="stretch", on_click=logout)
 
@@ -1383,6 +1428,23 @@ def main():
         sv.set_currency("VND", 1.0)
         auth_screen()
         return
+    if not user["guest"]:
+        # Kiểm tra lại tài khoản ở mỗi lần chạy: bị khóa, xóa hoặc đổi quyền có hiệu lực ngay
+        try:
+            cur = auth.get_user(user["id"])
+        except auth.StorageError:
+            cur = user  # lỗi kết nối tạm thời thì giữ nguyên phiên
+        if cur is None:
+            logout(notice="Tài khoản của bạn đã bị khóa hoặc đã bị xóa. Hãy liên hệ quản trị viên.")
+            st.rerun()
+        if cur is not user:
+            user["name"], user["role"] = cur["name"], cur["role"]
+            st.session_state["user"] = user
+    is_admin = (not user["guest"]) and user.get("role") == "admin"
+    mode = st.session_state.get("mode") or ("admin" if is_admin else "user")
+    if mode == "admin" and not is_admin:
+        mode = "user"  # người không có quyền không thể vào giao diện quản trị, dù sửa trạng thái phiên
+    st.session_state["mode"] = mode
     if user["guest"]:
         if not st.session_state.get("_cleaned"):
             db.cleanup_sessions()
@@ -1395,13 +1457,23 @@ def main():
         db.use_path(db.user_db_path(user["id"]))
         ensure_db()
     apply_context()
-    db.refresh_overdue()
     ui.inject_css()
-    if "nav" not in st.session_state:
-        st.session_state["nav"] = P_DASH
-    sidebar()
+    pages = ADMIN_PAGES if mode == "admin" else PAGES
+    if st.session_state.get("nav") not in pages:
+        st.session_state["nav"] = pages[0]
+    sidebar(pages, admin=(mode == "admin"))
+    if mode == "admin":
+        topbar_admin(user)
+        show_flash()
+        {A_DASH: admin_ui.page_dashboard, A_USERS: admin_ui.page_users, A_LOGS: admin_ui.page_logs,
+         A_SYS: admin_ui.page_system}[st.session_state["nav"]]()
+        return
+    db.refresh_overdue()
     st.session_state["_run_df"] = sv.income_df()
     topbar(get_df())
+    ann = auth.announcement()
+    if ann:
+        st.info(ann, icon="📣")
     show_flash()
     {P_DASH: page_dashboard, P_SRC: page_sources, P_INC: page_incomes, P_PAY: page_payments,
      P_REC: page_recon, P_REP: page_reports, P_GUIDE: page_guide, P_SET: page_settings}[st.session_state["nav"]]()

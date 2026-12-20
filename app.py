@@ -30,12 +30,7 @@ try:  # ép giao diện sáng kể cả khi trình duyệt hoặc hệ điều h
 except Exception:
     pass
 
-try:
-    from PIL import Image as _PILImage
-    _ICON = _PILImage.open(ui.LOGO_PATH)
-except Exception:
-    _ICON = "💸"
-st.set_page_config(page_title="CreatorFlow – One Place, All Income", page_icon=_ICON, layout="wide",
+st.set_page_config(page_title="CreatorFlow – One Place, All Income", page_icon=ui.logo_pil(), layout="wide",
                    initial_sidebar_state="auto")
 
 P_DASH, P_SRC, P_INC, P_PAY = "Tổng quan", "Nguồn thu", "Khoản thu", "Thanh toán"

@@ -26,7 +26,20 @@ def _b64_file(name):
         return ""
 
 
-LOGO_B64 = _b64_file("logo_256.png")
+try:
+    from logo_data import LOGO_B64  # logo nhúng sẵn trong mã nguồn
+except Exception:
+    LOGO_B64 = _b64_file("logo_256.png") or _b64_file("logo.png")
+
+
+def logo_pil():
+    """Ảnh logo dạng PIL để làm biểu tượng tab trình duyệt."""
+    try:
+        import io
+        from PIL import Image
+        return Image.open(io.BytesIO(_b64.b64decode(LOGO_B64)))
+    except Exception:
+        return "💸"
 SLOGAN = "One Place, All Income"
 
 

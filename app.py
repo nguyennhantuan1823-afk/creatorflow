@@ -5,6 +5,7 @@ import html
 import io
 import json
 import re
+import time
 import uuid
 from datetime import date, timedelta
 
@@ -29,7 +30,13 @@ try:  # ép giao diện sáng kể cả khi trình duyệt hoặc hệ điều h
 except Exception:
     pass
 
-st.set_page_config(page_title="CreatorFlow", page_icon="💸", layout="wide", initial_sidebar_state="auto")
+try:
+    from PIL import Image as _PILImage
+    _ICON = _PILImage.open(ui.LOGO_PATH)
+except Exception:
+    _ICON = "💸"
+st.set_page_config(page_title="CreatorFlow – One Place, All Income", page_icon=_ICON, layout="wide",
+                   initial_sidebar_state="auto")
 
 P_DASH, P_SRC, P_INC, P_PAY = "Tổng quan", "Nguồn thu", "Khoản thu", "Thanh toán"
 P_REC, P_REP, P_GUIDE, P_SET = "Đối soát", "Báo cáo", "Hướng dẫn", "Cài đặt"
@@ -142,7 +149,8 @@ def enter(user):
 
 def auth_screen():
     ui.inject_css()
-    st.markdown('<div class="cf-logo"><i></i>CreatorFlow</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="cf-logo">{ui.logo_img(46)}<div>CreatorFlow<small>{ui.SLOGAN}</small></div></div>',
+                unsafe_allow_html=True)
     left, right = st.columns([1.25, 1], gap="large")
     with left:
         st.markdown('<div class="cf-big">Mọi khoản thu,<br>về đúng một nơi.</div>'
@@ -414,10 +422,10 @@ def sidebar(pages=None, admin=False):
     pages = pages or PAGES
     with st.sidebar:
         badge = '<div style="font-size:.7rem;font-weight:700;letter-spacing:1.5px;opacity:.9;margin-top:4px">QUẢN TRỊ VIÊN</div>' if admin else ""
-        st.markdown(f'<div class="cf-brand"><div class="lg">{"🛡️" if admin else "💸"}</div>CREATORFLOW{badge}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="cf-brand"><div class="lg">{ui.logo_img(72)}</div>CREATORFLOW{badge}</div>', unsafe_allow_html=True)
         st.radio("Điều hướng", pages, key="nav", label_visibility="collapsed",
                  format_func=lambda p: f":material/{ICONS[p]}: {p}")
-        st.markdown('<div class="cf-foot">One Place, All Income.</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="cf-foot">{ui.SLOGAN}.</div>', unsafe_allow_html=True)
 
 
 def topbar_admin(u):
@@ -1423,8 +1431,26 @@ def page_guide():
 
 
 # ---------- Điều hướng ----------
+SPLASH_SECONDS = 5
+
+
+def splash():
+    """Màn hình chào (logo + slogan) hiện một lần mỗi phiên, khoảng 5 giây rồi vào màn hình đăng nhập."""
+    holder = st.empty()
+    holder.markdown(ui.splash_html(), unsafe_allow_html=True)
+    time.sleep(SPLASH_SECONDS)
+    holder.empty()
+    st.session_state["splash_done"] = True
+
+
 def main():
     user = st.session_state.get("user")
+    if not st.session_state.get("splash_done"):
+        if user:
+            st.session_state["splash_done"] = True
+        else:
+            splash()
+            st.rerun()
     if not user:
         ui.set_theme(ui.DEFAULT_THEME)
         sv.set_currency("VND", 1.0)

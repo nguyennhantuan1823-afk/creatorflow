@@ -1,5 +1,7 @@
 """Giao diện dùng chung: chủ đề màu, CSS, thẻ số liệu, biểu đồ, bảng."""
+import base64 as _b64
 import html as _html
+import os as _os
 from contextvars import ContextVar
 from datetime import date
 
@@ -10,6 +12,73 @@ import streamlit as st
 import services as sv
 from db import STATUS_LABEL
 from services import vnd
+
+# ---------- Logo ----------
+_ASSETS = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "assets")
+LOGO_PATH = _os.path.join(_ASSETS, "logo.png")
+
+
+def _b64_file(name):
+    try:
+        with open(_os.path.join(_ASSETS, name), "rb") as f:
+            return _b64.b64encode(f.read()).decode()
+    except OSError:
+        return ""
+
+
+LOGO_B64 = _b64_file("logo_256.png")
+SLOGAN = "One Place, All Income"
+
+
+def logo_img(size=44, cls="", radius=None):
+    """Thẻ <img> logo CreatorFlow (nhúng base64 để chạy được trên mọi máy chủ)."""
+    if not LOGO_B64:
+        return f'<span class="{cls}" style="font-size:{int(size * .7)}px">💸</span>'
+    r = f"border-radius:{radius}px;" if radius is not None else ""
+    return (f'<img class="{cls}" src="data:image/png;base64,{LOGO_B64}" alt="CreatorFlow" '
+            f'style="width:{size}px;height:{size}px;{r}">')
+
+
+SPLASH_CSS = """
+<style>
+[data-testid="stSidebar"],[data-testid="stHeader"],[data-testid="stSidebarCollapsedControl"]{display:none !important}
+.cf-splash{position:fixed;inset:0;z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(1200px 700px at 50% 38%,#1b2a8a 0%,#0b1150 45%,#030628 100%);color:#fff;overflow:hidden;
+  font-family:'Quicksand','Segoe UI',sans-serif;animation:cfOut .6s ease-in 4.5s forwards}
+.cf-splash .glow{position:absolute;width:520px;height:520px;border-radius:50%;
+  background:radial-gradient(circle,rgba(96,165,250,.35) 0%,rgba(124,77,255,.18) 40%,transparent 70%);
+  top:50%;left:50%;transform:translate(-50%,-62%);animation:cfPulse 2.8s ease-in-out infinite}
+.cf-splash .ring{position:absolute;width:300px;height:300px;border-radius:50%;border:1.5px solid rgba(165,180,252,.35);
+  top:50%;left:50%;transform:translate(-50%,-70%) scale(.6);opacity:0;animation:cfRing 2.4s ease-out .4s infinite}
+.cf-splash img{position:relative;width:180px;height:180px;border-radius:40px;
+  box-shadow:0 0 0 1px rgba(255,255,255,.08),0 24px 80px rgba(59,130,246,.45);
+  animation:cfIn 1.1s cubic-bezier(.2,.9,.25,1.2) both}
+.cf-splash .name{position:relative;margin-top:30px;font-size:2.6rem;font-weight:700;letter-spacing:.5px;
+  animation:cfUp .8s ease-out .7s both}
+.cf-splash .name b{background:linear-gradient(90deg,#a78bfa,#60a5fa 55%,#e0f2fe);-webkit-background-clip:text;background-clip:text;color:transparent}
+.cf-splash .slogan{position:relative;margin-top:10px;font-size:1.15rem;letter-spacing:4px;text-transform:uppercase;color:#c7d2fe;
+  animation:cfUp .8s ease-out 1.2s both}
+.cf-splash .bar{position:relative;margin-top:48px;width:220px;height:4px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;
+  animation:cfUp .6s ease-out 1.5s both}
+.cf-splash .bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#7c4dff,#60a5fa,#e0f2fe);
+  animation:cfLoad 3.2s ease-in-out 1.6s forwards}
+@keyframes cfIn{from{opacity:0;transform:scale(.6) translateY(20px)}to{opacity:1;transform:none}}
+@keyframes cfUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes cfLoad{to{width:100%}}
+@keyframes cfPulse{0%,100%{opacity:.75;transform:translate(-50%,-62%) scale(1)}50%{opacity:1;transform:translate(-50%,-62%) scale(1.08)}}
+@keyframes cfRing{0%{opacity:.7;transform:translate(-50%,-70%) scale(.6)}100%{opacity:0;transform:translate(-50%,-70%) scale(1.5)}}
+@keyframes cfOut{to{opacity:0;visibility:hidden}}
+@media (max-width:600px){.cf-splash img{width:130px;height:130px;border-radius:30px}.cf-splash .name{font-size:2rem}
+  .cf-splash .slogan{font-size:.9rem;letter-spacing:2.5px}}
+</style>
+"""
+
+
+def splash_html():
+    return (SPLASH_CSS + '<div class="cf-splash"><div class="glow"></div><div class="ring"></div>'
+            + logo_img(180) + '<div class="name">Creator<b>Flow</b></div>'
+            f'<div class="slogan">{SLOGAN}</div><div class="bar"><i></i></div></div>')
+
 
 # ---------- Chủ đề màu ----------
 THEMES = {
@@ -74,7 +143,9 @@ h1,h2,h3{color:@D@}
 [data-testid="stSidebar"] *{color:#fff}
 [data-testid="stSidebar"] [data-testid="stSidebarHeader"]{padding-bottom:0}
 .cf-brand{text-align:center;padding:6px 0 18px;font-weight:800;letter-spacing:.5px;font-size:1.15rem}
-.cf-brand .lg{width:64px;height:64px;margin:0 auto 10px;border-radius:20px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:2rem}
+.cf-brand .lg{width:72px;height:72px;margin:0 auto 10px;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:2rem;
+  box-shadow:0 8px 24px rgba(10,15,80,.35),0 0 0 1px rgba(255,255,255,.18)}
+.cf-brand .lg img{width:72px;height:72px;border-radius:20px;display:block}
 [data-testid="stSidebar"] [data-testid="stRadioGroup"]{flex-direction:column;flex-wrap:nowrap;gap:4px}
 [data-testid="stSidebar"] label[data-testid="stRadioOption"]{width:100%;border:0;border-radius:14px;padding:12px 14px;background:transparent}
 [data-testid="stSidebar"] label[data-testid="stRadioOption"]:hover{background:rgba(255,255,255,.13)}
@@ -160,8 +231,11 @@ button[data-variant="segmented_control"][data-selected="true"] p{color:@D@ !impo
 .cf-words{background:#ecfdf5;border-left:4px solid #10b981;border-radius:8px;padding:8px 12px;font-size:.92rem;margin:2px 0 8px}
 .cf-step{display:inline-block;background:@M@;color:#fff;border-radius:99px;padding:1px 10px;font-size:.78rem;font-weight:700;margin-right:6px}
 .cf-empty{text-align:center;padding:28px 10px}.cf-empty .t{font-size:1.25rem;font-weight:800;margin-bottom:4px}.cf-empty .s{opacity:.65;margin-bottom:14px}
-.cf-logo{font-weight:800;font-size:1.2rem;letter-spacing:-.3px;padding-top:4px}
-.cf-logo i{display:inline-block;width:11px;height:11px;border-radius:50%;background:@M@;margin-right:9px}
+.cf-logo{display:flex;align-items:center;gap:12px;font-weight:800;font-size:1.35rem;letter-spacing:-.3px;padding-top:4px}
+.cf-logo img{border-radius:12px;box-shadow:0 6px 18px rgba(30,40,140,.25)}
+.cf-logo small{display:block;font-size:.72rem;font-weight:600;letter-spacing:2px;text-transform:uppercase;opacity:.55;margin-top:1px}
+.cf-hero-logo{margin:34px 0 -18px}
+.cf-hero-logo img{border-radius:26px;box-shadow:0 14px 40px rgba(30,40,140,.28)}
 .cf-big{font-size:clamp(2.2rem,5vw,3.4rem);font-weight:800;line-height:1.08;letter-spacing:-1.2px;margin:46px 0 16px;color:@D@}
 .cf-lead{font-size:1.1rem;opacity:.7;max-width:34ch;margin:0 0 22px;line-height:1.55}
 .cf-points{list-style:none;padding:0;margin:0;font-size:1rem;opacity:.85}

@@ -479,8 +479,8 @@ def source_form(sid=None):
     c = st.columns(2)
     types = db.SOURCE_TYPES
     typ = c[0].selectbox("Loại hình", types, index=types.index(s["source_type"]) if s and s["source_type"] in types else 0, key=k("t"))
-    days = c[1].number_input("Hạn thanh toán (ngày sau khi duyệt)", 0, 365, int(s["pay_days"]) if s else 14, key=k("d"),
-                             help="Dùng để tự tính ngày dự kiến nhận tiền cho các khoản thu của nguồn này.")
+    days = c[1].number_input("Hạn thanh toán (ngày)", 0, 365, int(s["pay_days"]) if s else 14, key=k("d"),
+                             help="Số ngày sau khi duyệt thì nhận tiền; dùng để tự tính ngày dự kiến nhận tiền cho các khoản thu của nguồn này.")
     rule = st.text_input("Ghi chú điều kiện nhận tiền", (s["pay_rule"] or "") if s else "", key=k("r"), max_chars=120,
                          placeholder="Không bắt buộc")
     errs = sv.validate_source(name, days, exclude_id=sid) if name.strip() else []
@@ -585,7 +585,7 @@ def cashflow_chart(df):
             return "Đã quá hạn"
         if k == 6:
             return "Sau 6 tuần"
-        return f"Tuần từ {(date.today() + timedelta(days=k * 7)):%d/%m}"
+        return f"{(date.today() + timedelta(days=k * 7)):%d/%m}"
     w["Thời điểm"] = days.map(lambda d: lab(idx(d)))
     order = [lab(k) for k in sorted(set(days.map(idx)))]
     cf = w.groupby("Thời điểm", as_index=False)["remaining"].sum()
@@ -594,6 +594,7 @@ def cashflow_chart(df):
                  color_discrete_map={"Quá hạn": "#ef4444", "Đúng hạn": ui.theme()["main"]}, labels={"remaining": ui.unit_label()})
     fig.update_traces(hovertemplate="%{x}<br><b>%{y:,.2f} " + ui.unit_label() + "</b> dự kiến về<extra></extra>")
     fig.update_layout(bargap=0.4, showlegend=False)
+    fig.update_xaxes(tickangle=0)
     try:
         fig.update_traces(marker_cornerradius=7)
     except Exception:
@@ -640,7 +641,7 @@ def page_dashboard():
         return
     r1 = st.columns(3, gap="medium")
     with r1[0], st.container(border=True):
-        ui.card_title("Thu nhập theo tháng")
+        ui.card_title("Thu nhập theo tháng", unit=True)
         ui.chart_monthly(df)
     with r1[1], st.container(border=True):
         ui.card_title("Cơ cấu nguồn thu")
@@ -651,14 +652,14 @@ def page_dashboard():
     st.write("")
     r2 = st.columns(3, gap="medium")
     with r2[0], st.container(border=True):
-        ui.card_title("Thu nhập theo nguồn")
+        ui.card_title("Thu nhập theo nguồn", unit=True)
         ui.chart_by_source(df)
     with r2[1], st.container(border=True):
-        ui.card_title("Tiến độ thu tiền")
+        ui.card_title("Tiến độ thu tiền", unit=True)
         parts = ui.chart_collection(df)
         st.markdown(f"**Còn phải thu:** {vnd(parts['Chờ đối soát'] + parts['Còn chờ'] + parts['Trễ hạn'])}")
     with r2[2], st.container(border=True):
-        ui.card_title("Dòng tiền dự kiến")
+        ui.card_title("Dòng tiền dự kiến", unit=True)
         cashflow_chart(df)
     st.write("")
     r3 = st.columns(2, gap="medium")
@@ -1009,9 +1010,10 @@ def page_recon():
                 st.rerun()
     with st.expander("Tùy chỉnh đối soát"):
         cc = st.columns(2)
-        cc[0].slider("Ngưỡng nhận thiếu có thể do phí (%)", 0.0, 10.0, 3.0, 0.5, key="rc_tol",
-                     help="Giao dịch thấp hơn số phải thu trong ngưỡng này được gợi ý là 'trừ phí'.")
-        cc[1].slider("Cửa sổ ngày quanh hạn dự kiến (± ngày)", 1, 30, 10, key="rc_win")
+        cc[0].slider("Ngưỡng trừ phí (%)", 0.0, 10.0, 3.0, 0.5, key="rc_tol",
+                     help="Ngưỡng nhận thiếu có thể do phí: giao dịch thấp hơn số phải thu trong ngưỡng này được gợi ý là 'trừ phí'.")
+        cc[1].slider("Lệch ngày cho phép (± ngày)", 1, 30, 10, key="rc_win",
+                     help="Chỉ ghép giao dịch nằm trong khoảng ngày quanh hạn dự kiến nhận tiền.")
         st.caption("Hệ thống chỉ tự xác nhận khi khớp duy nhất và đúng số tiền. Các trường hợp còn lại để bạn quyết định.")
 
     bd = sv.bank_df()

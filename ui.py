@@ -92,7 +92,11 @@ h1,h2,h3{color:@D@}
 /* ---- tiêu đề, thẻ ---- */
 .cf-pt{font-size:clamp(1.45rem,2.1vw,1.9rem);white-space:nowrap;font-weight:700;color:@D@;line-height:1.2;padding-top:4px}
 .cf-ps{font-size:.95rem;opacity:.65;margin-top:2px}
-.cf-ct{font-size:1.02rem;font-weight:700;color:@D@;margin:2px 0 2px}
+.cf-ct{font-size:1.02rem;font-weight:700;color:@D@;margin:2px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-testid="stWidgetLabel"] p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+[data-testid="stSidebar"] [role=radiogroup] label p{white-space:nowrap}
+p,li{text-wrap:pretty}h1,h2,h3{text-wrap:balance}
+.cf-u{font-weight:500;opacity:.6;font-size:.82rem}
 .cf-sec{font-size:1.1rem;font-weight:700;color:@D@;margin:22px 0 2px}
 .cf-sec-s{font-size:.88rem;opacity:.65;margin-bottom:8px}
 [data-testid="stVerticalBlockBorderWrapper"]{background:#fff;border:1px solid rgba(124,77,255,.08) !important;border-radius:20px !important;box-shadow:0 6px 22px rgba(80,50,160,.07)}
@@ -103,7 +107,7 @@ div[role="dialog"] h2{color:@D@;font-weight:700}
 /* ---- thẻ số liệu chuyển sắc ---- */
 .cf-g{display:flex;align-items:center;gap:12px;border-radius:20px;padding:16px 16px;color:#fff;min-height:96px;overflow:hidden;box-shadow:0 12px 26px rgba(0,0,0,.13)}
 .cf-g .ic{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center;font-size:1.45rem;flex:none}
-.cf-g>div:last-child{min-width:0}.cf-g .l{font-size:.88rem;font-weight:600;opacity:.96;white-space:nowrap}.cf-g .v{font-size:1.22rem;font-weight:800;line-height:1.25;white-space:nowrap}
+.cf-g>div:last-child{min-width:0;flex:1}.cf-g .l{font-size:.88rem;font-weight:600;opacity:.96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cf-g .v{font-size:1.22rem;font-weight:800;line-height:1.25;white-space:nowrap}
 .cf-g .d{font-size:.75rem;font-weight:700;opacity:.92}
 .cf-g{margin-bottom:1rem}
 .cf-card{border:1px solid rgba(124,77,255,.1);border-radius:16px;padding:14px 16px;background:#fff;box-shadow:0 4px 14px rgba(80,50,160,.06);height:100%}
@@ -115,20 +119,22 @@ div[role="dialog"] h2{color:@D@;font-weight:700}
 
 /* ---- thẻ nguồn thu ---- */
 .cf-src .top{display:flex;align-items:center;gap:12px}
+.cf-src .top>div:last-child{min-width:0;flex:1}
 .cf-src .ic{width:46px;height:46px;border-radius:14px;background:@L@;display:flex;align-items:center;justify-content:center;font-size:1.4rem;flex:none}
-.cf-src .nm{font-weight:700;font-size:1.05rem}.cf-src .tp{font-size:.8rem;opacity:.6}
-.cf-src .amt{font-size:1.5rem;font-weight:800;color:@D@;margin:12px 0 2px}.cf-src .sub{font-size:.82rem;opacity:.65;margin-bottom:8px}
+.cf-src .nm{font-weight:700;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cf-src .tp{font-size:.8rem;opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cf-src .amt{font-size:1.5rem;font-weight:800;color:@D@;margin:12px 0 2px}.cf-src .sub{font-size:.82rem;opacity:.65;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [class*="st-key-srcdel"] button{background:#ef4444 !important;border-color:#ef4444 !important;color:#fff !important}
 [class*="st-key-srcdel"] button *{color:#fff !important}
 
 /* ---- danh sách ---- */
-.cf-up-row{display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid rgba(124,77,255,.1)}
+.cf-up-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:11px 4px;border-bottom:1px solid rgba(124,77,255,.1)}
 .cf-up-row:last-child{border-bottom:0}
 .cf-up-row .dot{width:10px;height:10px;border-radius:50%;flex:none}
-.cf-up-row .m{flex:1;min-width:0;font-size:.93rem}
+.cf-up-row .m{flex:1 1 170px;min-width:0;font-size:.93rem}
+.cf-up-row .m b{white-space:nowrap}
 .cf-up-row .m .s{font-size:.78rem;opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cf-up-row .r{text-align:right;font-size:.93rem}
-.cf-chip{display:inline-block;border-radius:99px;padding:1px 9px;font-size:.74rem;font-weight:700;margin-left:8px}
+.cf-up-row .r{margin-left:auto;flex:0 0 auto;display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:.93rem}
+.cf-chip{display:inline-block;border-radius:99px;padding:1px 9px;font-size:.74rem;font-weight:700;margin-left:0;white-space:nowrap}
 .cf-chip.red{background:rgba(239,68,68,.14);color:#dc2626}.cf-chip.amb{background:rgba(245,158,11,.16);color:#b45309}
 .cf-chip.gry{background:rgba(128,128,128,.16)}
 
@@ -231,8 +237,9 @@ def hero(icon, title, subtitle=""):
     st.write("")
 
 
-def card_title(text):
-    st.markdown(f'<div class="cf-ct">{text}</div>', unsafe_allow_html=True)
+def card_title(text, unit=False):
+    u = f' <span class="cf-u">· {unit_label()}</span>' if unit else ""
+    st.markdown(f'<div class="cf-ct">{text}{u}</div>', unsafe_allow_html=True)
 
 
 def section(title, sub=""):
@@ -292,16 +299,39 @@ def unit_label():
     return "triệu đồng" if code == "VND" else code
 
 
-def style_fig(fig, title=None, unit=None, height=290):
+def wrap_label(text, n=14):
+    """Ngắt nhãn dài bằng <br> để nhãn trục không đè lên nhau."""
+    lines, cur = [], ""
+    for w in str(text).split():
+        if cur and len(cur) + 1 + len(w) > n:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = (cur + " " + w).strip()
+    if cur:
+        lines.append(cur)
+    return "<br>".join(lines)
+
+
+def style_fig(fig, title=None, unit=None, height=290, legend="auto"):
+    """Quy ước chung: không có tiêu đề trục (đơn vị nằm ở tiêu đề thẻ), chú giải nằm phía trên biểu đồ
+    (phía dưới nếu biểu đồ có tiêu đề riêng) để không bao giờ đè lên nhãn trục."""
+    has_legend = fig.layout.showlegend is not False and len(fig.data) > 1
+    pos = legend if legend != "auto" else ("bottom" if title else "top")
+    fcol = "#3b3550"
+    if pos == "top":
+        leg = dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, title=None, font=dict(color=fcol, size=12))
+        t, bm = (40 if title else 8) + (30 if has_legend else 0), 6
+    else:
+        leg = dict(orientation="h", yanchor="top", y=-0.22, xanchor="center", x=0.5, title=None, font=dict(color=fcol, size=12))
+        t, bm = (40 if title else 10), 6 + (34 if has_legend else 0)
     fig.update_layout(
         title=dict(text=title, x=0, font=dict(size=15)) if title else None,
-        margin=dict(l=6, r=6, t=40 if title else 10, b=6), height=height,
-        legend=dict(orientation="h", y=-0.2, title=None, font=dict(color="#3b3550")), hovermode="closest",
+        margin=dict(l=6, r=10, t=t, b=bm), height=height, legend=leg, hovermode="closest",
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Quicksand, Segoe UI, Arial, sans-serif", size=12, color="#3b3550"), colorway=palette())
+        font=dict(family="Quicksand, Segoe UI, Arial, sans-serif", size=12, color=fcol), colorway=palette())
     fig.update_xaxes(showgrid=False, title=None, tickfont=dict(color="#4b4560"), linecolor="rgba(124,77,255,.2)", automargin=True)
-    fig.update_yaxes(gridcolor="rgba(124,77,255,.12)", title=unit if unit is not None else unit_label(), zeroline=False,
-                     tickfont=dict(color="#4b4560"), title_font=dict(color="#6b6480"), automargin=True)
+    fig.update_yaxes(gridcolor="rgba(124,77,255,.12)", title=None, zeroline=False, tickfont=dict(color="#4b4560"), automargin=True)
     return fig
 
 
@@ -314,7 +344,7 @@ def build_chart_df(df, metric, group, split=False):
     d["value"] = sv.metric_value(d, metric) / unit_div()
     gd = pd.to_datetime(d["generated_date"])
     if group == "Tháng":
-        d["key"], d["x"] = gd.dt.strftime("%Y-%m"), gd.dt.strftime("Th%m/%Y")
+        d["key"], d["x"] = gd.dt.strftime("%Y-%m"), gd.dt.strftime("T%m/%y")
     elif group == "Tuần":
         mon = gd - pd.to_timedelta(gd.dt.weekday, unit="D")
         d["key"], d["x"] = mon.dt.strftime("%Y-%m-%d"), mon.dt.strftime("Tuần %d/%m")
@@ -364,20 +394,21 @@ def _fig_donut(names, values, cmap=None, center_label=""):
     g = g[g["v"] > 0]
     if g.empty:
         return None
-    fig = px.pie(g, names="n", values="v", hole=0.62, color="n", color_discrete_map=cmap, color_discrete_sequence=palette())
-    fig.update_traces(textposition="outside", textinfo="percent", marker=dict(line=dict(color="#fff", width=2)),
+    fig = px.pie(g, names="n", values="v", hole=0.66, color="n", color_discrete_map=cmap, color_discrete_sequence=palette())
+    fig.update_traces(textposition="inside", textinfo="percent", insidetextfont=dict(color="#fff", size=12), marker=dict(line=dict(color="#fff", width=2)),
                       hovertemplate="%{label}<br><b>%{value:,.2f} " + unit_label() + "</b> (%{percent})<extra></extra>")
     total = g["v"].sum()
-    fig.update_layout(showlegend=True, legend=dict(orientation="h", y=-0.12, x=0.5, xanchor="center", font=dict(size=11)),
-                      annotations=[dict(text=f"<b>{total:,.1f}</b><br><span style='font-size:11px'>{center_label or unit_label()}</span>",
-                                        x=0.5, y=0.5, showarrow=False, font=dict(size=20, color="#3b3550"))])
-    return style_fig(fig, height=300)
+    fig.update_layout(showlegend=True, uniformtext=dict(minsize=10, mode="hide"),
+                      legend=dict(orientation="h", y=-0.08, x=0.5, xanchor="center", yanchor="top", font=dict(size=11)),
+                      annotations=[dict(text=f"<b>{total:,.1f}</b>" + (f"<br><span style='font-size:10px'>{center_label}</span>" if center_label else ""),
+                                        x=0.5, y=0.5, showarrow=False, font=dict(size=18, color="#3b3550"))])
+    return style_fig(fig, unit='', height=300, legend='bottom')
 
 
 def _fig_monthly(df):
     d = df[df["status"] != "CANCELLED"].copy()
     gd = pd.to_datetime(d["generated_date"])
-    d["key"], d["x"] = gd.dt.strftime("%Y-%m"), gd.dt.strftime("Th%m/%Y")
+    d["key"], d["x"] = gd.dt.strftime("%Y-%m"), gd.dt.strftime("T%m/%y")
     g = d.groupby(["key", "x"], as_index=False).agg(**{"Phát sinh": ("amount", "sum"), "Đã nhận": ("received_amount", "sum")})
     g = g.sort_values("key")
     for c in ("Phát sinh", "Đã nhận"):
@@ -387,6 +418,7 @@ def _fig_monthly(df):
                  color_discrete_map={"Phát sinh": theme()["dark"], "Đã nhận": "#22c55e"})
     fig.update_traces(hovertemplate="%{x}<br><b>" + _hover() + "</b><extra>%{fullData.name}</extra>")
     fig.update_layout(bargap=0.3)
+    fig.update_xaxes(tickangle=0)
     try:
         fig.update_traces(marker_cornerradius=6)
     except Exception:
@@ -405,8 +437,8 @@ def _fig_by_source(df):
     fig.update_traces(hovertemplate="%{y}<br><b>%{x:,.2f} " + unit_label() + "</b><extra>%{fullData.name}</extra>")
     fig.update_layout(bargap=0.3)
     style_fig(fig, height=300)
-    fig.update_xaxes(title=unit_label(), gridcolor="rgba(124,77,255,.12)")
-    fig.update_yaxes(title=None, gridcolor="rgba(0,0,0,0)", autorange="reversed")
+    fig.update_xaxes(gridcolor="rgba(124,77,255,.12)")
+    fig.update_yaxes(gridcolor="rgba(0,0,0,0)", autorange="reversed", ticksuffix="  ")
     return fig
 
 
@@ -429,7 +461,7 @@ def _fig_collection(parts):
     fig.update_layout(bargap=0.25)
     style_fig(fig, height=230)
     fig.update_yaxes(visible=False)
-    fig.update_xaxes(title=unit_label(), gridcolor="rgba(124,77,255,.12)")
+    fig.update_xaxes(gridcolor="rgba(124,77,255,.12)")
     return fig
 
 

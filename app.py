@@ -1426,7 +1426,7 @@ def page_guide():
 
 
 # ---------- Điều hướng ----------
-SPLASH_SECONDS = 3
+SPLASH_SECONDS = 5
 
 
 def splash():

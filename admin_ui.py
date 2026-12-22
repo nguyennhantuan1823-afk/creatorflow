@@ -165,11 +165,14 @@ def dlg_reset(uid, email):
         st.success("Đã đặt mật khẩu tạm mới.", icon="✅")
         st.markdown(f"Mật khẩu tạm của **{html.escape(email)}** (chỉ hiện một lần):")
         st.code(state, language=None)
+        st.caption("Gửi riêng cho đúng người dùng (tin nhắn trực tiếp), không đăng lên nhóm chung. "
+                   "Ở lần đăng nhập tới, họ sẽ phải đổi sang mật khẩu mới; bạn cũng không xem lại được mật khẩu đó.")
         if st.button("Xong", type="primary", key=f"rs_done_{uid}"):
             st.session_state.pop(f"_reset_{uid}", None)
             st.rerun()
         return
-    st.warning(f"Mật khẩu hiện tại của **{email}** sẽ mất hiệu lực. Người dùng cần đăng nhập bằng mật khẩu tạm rồi tự đổi.", icon="⚠️")
+    st.warning(f"Mật khẩu hiện tại của **{email}** sẽ mất hiệu lực. Hệ thống tạo một mật khẩu tạm để bạn gửi riêng cho người dùng; "
+               "khi đăng nhập bằng mật khẩu tạm, họ bắt buộc phải đặt mật khẩu mới của riêng mình.", icon="⚠️")
     b = st.columns([1, 1, 2])
     if b[0].button("Hủy", key=f"rs_cancel_{uid}", width="stretch"):
         st.rerun()
@@ -225,6 +228,22 @@ def page_users():
     if not df.empty:
         t[1].download_button("Tải danh sách (CSV)", df[["id", "email", "name", "role", "status", "created_at", "last_login"]]
                              .to_csv(index=False).encode("utf-8-sig"), f"nguoi_dung_{date.today()}.csv", "text/csv", width="stretch")
+    try:
+        reqs = auth.pending_resets(actor())
+    except Exception:
+        reqs = []
+    if reqs:
+        with st.container(border=True):
+            st.markdown(f"**🔑 Yêu cầu quên mật khẩu đang chờ xử lý · {len(reqs)}**")
+            for r in reqs:
+                cc = st.columns([3.2, 2.2, 1.2], vertical_alignment="center")
+                cc[0].markdown(f"**{html.escape(r['name'])}** · {html.escape(r['email']).replace('@', '&#64;')}"
+                               + (f"<br><small>Liên hệ: {html.escape(r['note'])}</small>" if r["note"] else ""),
+                               unsafe_allow_html=True)
+                cc[1].caption(f"Gửi lúc {r['ts'][:16]}")
+                if cc[2].button("Cấp mật khẩu tạm", key=f"rq_{r['id']}", type="primary", width="stretch"):
+                    dlg_reset(r["id"], r["email"])
+            st.caption("Hãy xác minh đúng là chủ tài khoản (ví dụ hỏi qua kênh liên hệ quen) trước khi gửi mật khẩu tạm.")
     st.write("")
     c = st.columns([3, 1.6, 1.6], vertical_alignment="center")
     q = c[0].text_input("Tìm", key="au_q", placeholder="🔍  Tìm theo email hoặc tên...", label_visibility="collapsed")
@@ -299,7 +318,7 @@ def page_logs():
         st.info("Chưa có sự kiện nào.", icon="📭")
         return
     names = {"register": "Đăng ký", "login": "Đăng nhập", "change_password": "Đổi mật khẩu", "admin.set_role": "Đổi vai trò",
-             "admin.set_status": "Khóa / mở khóa", "admin.reset_password": "Đặt lại mật khẩu", "admin.unlock": "Mở khóa đăng nhập",
+             "admin.set_status": "Khóa / mở khóa", "admin.reset_password": "Đặt lại mật khẩu", "user.reset_request": "Yêu cầu quên mật khẩu", "admin.unlock": "Mở khóa đăng nhập",
              "admin.delete_user": "Xóa tài khoản", "admin.create_user": "Tạo tài khoản", "admin.set_setting": "Đổi thiết lập"}
     c = st.columns([3, 2], vertical_alignment="center")
     q = c[0].text_input("Tìm", key="lg_q", placeholder="🔍  Tìm theo email, hành động...", label_visibility="collapsed")

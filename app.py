@@ -7,7 +7,7 @@ import json
 import re
 import time
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 import plotly.express as px
@@ -88,6 +88,10 @@ def flash(msg, kind="success"):
 
 
 def show_flash():
+    cel = st.session_state.pop("_celebrate", None)
+    if cel:
+        st.balloons()
+        st.toast(cel, icon="🎉")
     for kind, msg in st.session_state.pop("_flash", []):
         getattr(st, kind)(msg, icon={"success": "✅", "error": "⛔", "warning": "⚠️", "info": "ℹ️"}.get(kind))
 
@@ -142,6 +146,61 @@ def enter(user):
     st.session_state["nav"] = ADMIN_PAGES[0] if user.get("role") == "admin" else P_DASH
 
 
+@st.dialog("Quên mật khẩu")
+def dlg_forgot():
+    sent = st.session_state.get("_forgot_sent")
+    if sent:
+        st.success(sent, icon="📨")
+        if st.button("Đã hiểu", type="primary", width="stretch", key="fg_done"):
+            st.session_state.pop("_forgot_sent", None)
+            st.rerun()
+        return
+    st.caption("Vì lý do bảo mật, CreatorFlow không lưu và không ai xem được mật khẩu của bạn, kể cả quản trị viên. "
+               "Hãy gửi yêu cầu, quản trị viên sẽ cấp cho bạn một mật khẩu tạm.")
+    em = st.text_input("Email đã đăng ký", value=st.session_state.get("last_email", ""), placeholder="ten@email.com", key="fg_email")
+    note = st.text_input("Cách liên hệ với bạn (không bắt buộc)", max_chars=120, key="fg_note",
+                         placeholder="Ví dụ: Zalo 09xx…, hoặc nhắn qua nhóm lớp")
+    if st.button("Gửi yêu cầu", type="primary", width="stretch", key="fg_send"):
+        msg = auth.request_reset(em, note)
+        if msg in (auth.RESET_SENT,):
+            st.session_state["_forgot_sent"] = msg
+            st.rerun(scope="fragment")
+        else:
+            st.error(msg)
+
+
+def force_change_screen(user):
+    """Bắt buộc đổi mật khẩu sau khi đăng nhập bằng mật khẩu tạm do quản trị viên cấp."""
+    ui.inject_css()
+    st.markdown(f'<div class="cf-logo">{ui.logo_img(46)}<div>CreatorFlow<small>{ui.SLOGAN}</small></div></div>',
+                unsafe_allow_html=True)
+    _, mid, _ = st.columns([1, 1.3, 1])
+    with mid:
+        st.write("")
+        with st.container(border=True):
+            st.markdown("### 🔐 Đặt mật khẩu mới")
+            st.caption(f"Bạn vừa đăng nhập bằng mật khẩu tạm cho **{html.escape(user['email'])}**. "
+                       "Hãy đặt mật khẩu mới của riêng bạn để tiếp tục.")
+            with st.form("force_pw", border=False):
+                o = st.text_input("Mật khẩu tạm", type="password", autocomplete="current-password")
+                n1 = st.text_input("Mật khẩu mới", type="password", autocomplete="new-password",
+                                   help="Ít nhất 8 ký tự, gồm cả chữ và số.")
+                n2 = st.text_input("Nhập lại mật khẩu mới", type="password", autocomplete="new-password")
+                ok = st.form_submit_button("Lưu và vào ứng dụng", type="primary", width="stretch")
+            if ok:
+                err = auth.change_password(user["id"], o, n1, n2)
+                if err:
+                    st.error(err)
+                else:
+                    user["must_change"] = False
+                    st.session_state["user"] = user
+                    flash("Đã đặt mật khẩu mới. Lần sau hãy đăng nhập bằng mật khẩu này.")
+                    st.rerun()
+            if st.button("Đăng xuất", key="force_out", type="tertiary"):
+                logout()
+                st.rerun()
+
+
 def auth_screen():
     ui.inject_css()
     st.markdown(f'<div class="cf-logo">{ui.logo_img(46)}<div>CreatorFlow<small>{ui.SLOGAN}</small></div></div>',
@@ -179,6 +238,8 @@ def auth_screen():
                     else:
                         enter(user)
                         st.rerun()
+                if st.button("Quên mật khẩu?", key="forgot_pw", type="tertiary"):
+                    dlg_forgot()
             else:
                 with st.form("signup_form", border=False):
                     name = st.text_input("Tên hiển thị", max_chars=40, autocomplete="name")
@@ -615,8 +676,106 @@ def period_range_ui(prefix, host=None):
     return sv.period_range(period, custom)
 
 
+
+# ---------- Phần sinh động của trang Tổng quan ----------
+GOAL_DEFAULT = 20_000_000
+
+
+def _greeting():
+    h = datetime.now(timezone(timedelta(hours=7))).hour
+    return "Chào buổi sáng" if 5 <= h < 11 else "Chào buổi trưa" if h < 14 else "Chào buổi chiều" if h < 18 else "Chào buổi tối"
+
+
+def health_score(k):
+    """Điểm 0-100: 60% tỷ lệ tiền đã thực nhận + 40% mức độ không trễ hạn (tính trên doanh thu phát sinh)."""
+    g = k["generated"]
+    if g <= 0:
+        return 0, "Chưa có dữ liệu"
+    s = round(100 * (0.6 * min(k["received"] / g, 1) + 0.4 * (1 - min(k["overdue"] / g, 1))))
+    return s, "Khỏe mạnh 💪" if s >= 75 else "Cần chú ý 👀" if s >= 50 else "Báo động 🚨"
+
+
+def month_received(df_all):
+    m = date.today().strftime("%Y-%m")
+    if df_all.empty:
+        return 0.0
+    d = df_all[(df_all["status"] != "CANCELLED") & (df_all["paid_date"].fillna("").str[:7] == m)]
+    return float(d["received_amount"].sum())
+
+
+def insight_text(df_all, k):
+    n_over = int((df_all["status"] == "OVERDUE").sum())
+    n_rec = int((df_all["status"] == "PAID_UNRECONCILED").sum())
+    rate = k["received"] / k["generated"] * 100 if k["generated"] else 0
+    parts = [f"Bạn đã thực nhận <b>{vnd(k['received'])}</b>, tương đương <b>{rate:.0f}%</b> doanh thu phát sinh."]
+    if n_over:
+        parts.append(f"Có <b>{n_over} khoản trễ hạn</b> nên nhắc đối tác sớm.")
+    elif n_rec:
+        parts.append(f"Có <b>{n_rec} khoản</b> đã trả nhưng chưa đối soát.")
+    else:
+        parts.append("Không có khoản nào trễ hạn, dòng tiền đang rất gọn gàng ✨")
+    return " ".join(parts)
+
+
+@ctx_dialog("Đặt mục tiêu thu nhập tháng")
+def dlg_goal():
+    cur = float(db.get_setting("monthly_goal", GOAL_DEFAULT) or GOAL_DEFAULT)
+    v = st.number_input("Số tiền muốn thực nhận mỗi tháng (đ)", min_value=0.0, value=cur, step=1_000_000.0, format="%.0f")
+    st.caption("Mục tiêu tính trên số tiền đã thực sự về tài khoản trong tháng.")
+    if st.button("Lưu mục tiêu", type="primary", width="stretch"):
+        db.set_setting("monthly_goal", str(v))
+        flash("Đã cập nhật mục tiêu tháng 🎯")
+        st.rerun()
+
+
+def dashboard_hero(df_all):
+    u = st.session_state["user"]
+    k = sv.kpis(df_all)
+    score, label = health_score(k)
+    with st.container(key="cf_hero"):
+        c = st.columns([3.6, 1.2], vertical_alignment="center")
+        with c[0]:
+            st.markdown(f'<div class="cf-hi">{_greeting()}, {html.escape(u["name"])} <span class="wave">👋</span></div>'
+                        f'<div class="cf-insight">{insight_text(df_all, k)}</div>', unsafe_allow_html=True)
+            b = st.columns([1.3, 1.1, 1.1, 2], gap="small")
+            if b[0].button("＋ Thêm khoản thu", key="hero_add"):
+                dlg_income_add()
+            b[1].button("Đối soát", key="hero_rec", icon=":material/fact_check:", on_click=go, args=(P_REC,))
+            b[2].button("Báo cáo", key="hero_rep", icon=":material/bar_chart:", on_click=go, args=(P_REP,))
+        c[1].markdown(ui.health_ring(score, label), unsafe_allow_html=True)
+
+
+def dashboard_goal_badges(df_all):
+    goal = float(db.get_setting("monthly_goal", GOAL_DEFAULT) or GOAL_DEFAULT)
+    rec_m = month_received(df_all)
+    live = df_all[df_all["status"] != "CANCELLED"]
+    items = [
+        ("🚀", "Khởi động", "Tạo khoản thu đầu tiên", len(live) >= 1),
+        ("🌐", "Đa nền tảng", "Có từ 3 nguồn thu", live["source"].nunique() >= 3),
+        ("🔍", "Thám tử đối soát", "Đối soát xong 3 khoản", int((live["status"] == "RECONCILED").sum()) >= 3),
+        ("💰", "Chục triệu", "Thực nhận từ 10 triệu", live["received_amount"].sum() >= 10_000_000),
+        ("🛡️", "Không trễ hạn", "Không còn khoản quá hạn", int((live["status"] == "OVERDUE").sum()) == 0),
+        ("🎯", "Về đích", "Đạt mục tiêu tháng", goal > 0 and rec_m >= goal),
+    ]
+    g = st.columns([1, 2.2], gap="medium")
+    with g[0], st.container(border=True):
+        a = st.columns([3, 1], vertical_alignment="center")
+        with a[0]:
+            ui.card_title(f"Mục tiêu tháng {date.today().month}")
+        if a[1].button("", key="goal_edit", icon=":material/edit:", help="Đổi mục tiêu"):
+            dlg_goal()
+        st.markdown(ui.goal_card(rec_m, goal, f"tháng {date.today().month}"), unsafe_allow_html=True)
+    with g[1], st.container(border=True):
+        n = sum(1 for i in items if i[3])
+        ui.card_title(f"Huy hiệu của bạn · {n}/{len(items)}")
+        st.markdown(ui.badges_html(items), unsafe_allow_html=True)
+
+
 def page_dashboard():
     df_all = get_df()
+    if not df_all.empty:
+        dashboard_hero(df_all)
+        st.write("")
     ui.page_title("Tổng quan thu nhập")
     t = st.columns([4.6, 1.9], vertical_alignment="center")
     sources = t[1].multiselect("Nguồn thu", sorted(df_all["source"].unique()) if not df_all.empty else [], key="d_src",
@@ -638,6 +797,8 @@ def page_dashboard():
     ui.gradient_kpi(g[2], "⏳", "Còn chờ thanh toán", vnd(k["waiting"]), "#fb923c", "#fdba74")
     ui.gradient_kpi(g[3], "🐷", "Đã thực nhận", vnd(k["received"]), "#22c55e", "#86efac",
                     ui.pct_change(k["received"], kp["received"]) if kp else None)
+    st.write("")
+    dashboard_goal_badges(df_all)
     st.write("")
     if df.empty:
         ui.empty_chart_note()
@@ -960,6 +1121,8 @@ def page_recon():
     if c[1].button("Chạy đối soát", type="primary", disabled=pending == 0, key="run_recon"):
         r = sv.run_auto_reconcile(st.session_state.get("rc_tol", 3.0), st.session_state.get("rc_win", 10))
         flash(f"**{r['matched']}** tự ghép · **{r['review']}** cần kiểm tra · **{r['unmatched']}** không khớp khoản nào.")
+        if r["matched"]:
+            st.session_state["_celebrate"] = f"Tự ghép thành công {r['matched']} khoản 🎉"
         st.rerun()
     c[2].caption(f"{n_new} chờ đối soát · {n_rev} cần kiểm tra · {n_ok} đã khớp")
 
@@ -1463,6 +1626,9 @@ def main():
         if cur is not user:
             user["name"], user["role"] = cur["name"], cur["role"]
             st.session_state["user"] = user
+    if not user["guest"] and user.get("must_change"):
+        force_change_screen(user)
+        return
     is_admin = (not user["guest"]) and user.get("role") == "admin"
     mode = st.session_state.get("mode") or ("admin" if is_admin else "user")
     if mode == "admin" and not is_admin:

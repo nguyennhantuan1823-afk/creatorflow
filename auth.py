@@ -15,7 +15,7 @@ import string
 import threading
 import time
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 import db
 
@@ -36,11 +36,10 @@ STORE_DOWN = ("Không kết nối được kho lưu tài khoản. Hãy thử l�
 
 class StorageError(Exception):
     """Kho lưu tài khoản (Google Sheets hoặc SQLite) không dùng được."""
-  
-VN_TZ = timezone(timedelta(hours=7))
+
 
 def now():
-    return datetime.now(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
 # ---------------------------------------------------------------- băm mật khẩu
@@ -462,6 +461,25 @@ def effective_role(row):
     return "admin" if (row["role"] == "admin" or row["email"].lower() in admin_emails()) else "user"
 
 
+def _must_key(uid):
+    return f"must_change:{int(uid)}"
+
+
+def _set_must_change(store, uid, on):
+    """Đánh dấu tài khoản phải đổi mật khẩu ở lần đăng nhập tới (sau khi dùng mật khẩu tạm)."""
+    try:
+        store.set_setting(_must_key(uid), "1" if on else "0")
+    except Exception:
+        pass
+
+
+def must_change(uid):
+    try:
+        return get_store().get_setting(_must_key(uid), "0") == "1"
+    except Exception:
+        return False
+
+
 def _public(row):
     return {"id": int(row["id"]), "email": row["email"], "name": row["name"], "role": effective_role(row),
             "created_at": row["created_at"], "guest": False}
@@ -538,7 +556,9 @@ def login(email, pw):
         _FAILS.pop(email, None)
         store.update(row["id"], last_login=now())
         _safe_log(store, email, "login", email)
-        return _public(row), None
+        u = _public(row)
+        u["must_change"] = store.get_setting(_must_key(row["id"]), "0") == "1"
+        return u, None
     except StorageError:
         return None, STORE_DOWN
 
@@ -573,11 +593,56 @@ def change_password(uid, old, new, new2):
             return errs[0]
         if new != new2:
             return "Hai lần nhập mật khẩu mới chưa giống nhau."
+        if _verify(new, row["pwd_hash"]):
+            return "Mật khẩu mới phải khác mật khẩu hiện tại."
         store.update(uid, pwd_hash=_hash(new))
+        _set_must_change(store, uid, False)
         _safe_log(store, row["email"], "change_password", row["email"])
     except StorageError:
         return STORE_DOWN
     return None
+
+
+# ---------------------------------------------------------------- quên mật khẩu
+_RESET_REQ = {}
+RESET_SENT = ("Nếu email này có tài khoản, yêu cầu đặt lại mật khẩu đã được gửi tới quản trị viên. "
+              "Quản trị viên sẽ liên hệ và gửi bạn một mật khẩu tạm; khi đăng nhập bằng mật khẩu tạm, bạn sẽ được yêu cầu đặt mật khẩu mới.")
+
+
+def request_reset(email, note=""):
+    """Người dùng quên mật khẩu gửi yêu cầu tới quản trị viên.
+    Luôn trả về cùng một thông báo để không lộ email nào có tài khoản; mỗi email chỉ gửi được 1 lần / 10 phút."""
+    email = norm_email(email)
+    if not email or len(email) > 254 or not EMAIL_RE.match(email):
+        return "Email chưa đúng định dạng, ví dụ ten@email.com."
+    last = _RESET_REQ.get(email, 0)
+    if time.time() - last < 600:
+        return RESET_SENT
+    _RESET_REQ[email] = time.time()
+    try:
+        store = get_store()
+        row = store.get_by_email(email)
+        if row and row["status"] != "disabled":
+            _safe_log(store, email, "user.reset_request", email, (note or "").strip()[:120])
+    except StorageError:
+        return STORE_DOWN
+    return RESET_SENT
+
+
+def pending_resets(actor_id):
+    """Các yêu cầu quên mật khẩu chưa được quản trị viên xử lý (mới nhất trước)."""
+    store, _ = _require_admin(actor_id)
+    seen, out = set(), []
+    for r in store.logs(1000):  # từ mới đến cũ
+        tgt = (r.get("target") or "").lower()
+        if r["action"] not in ("user.reset_request", "admin.reset_password", "change_password") or tgt in seen:
+            continue
+        seen.add(tgt)
+        if r["action"] == "user.reset_request":
+            u = store.get_by_email(tgt)
+            if u:
+                out.append({"id": int(u["id"]), "email": tgt, "name": u["name"], "ts": str(r.get("time", "")), "note": r.get("detail", "") or ""})
+    return out
 
 
 # ---------------------------------------------------------------- chức năng quản trị
@@ -653,6 +718,7 @@ def reset_password(actor_id, uid):
     pw = temp_password()
     store.update(uid, pwd_hash=_hash(pw))
     _FAILS.pop(t["email"].lower(), None)
+    _set_must_change(store, uid, True)
     _safe_log(store, actor["email"], "admin.reset_password", t["email"])
     return pw
 
@@ -694,10 +760,11 @@ def create_user(actor_id, name, email, role="user"):
         raise AdminError("Vai trò không hợp lệ.")
     pw = temp_password()
     try:
-        store.add({"email": email, "name": name, "pwd_hash": _hash(pw), "role": role, "status": "active",
-                   "created_at": now(), "last_login": ""})
+        new_id = store.add({"email": email, "name": name, "pwd_hash": _hash(pw), "role": role, "status": "active",
+                            "created_at": now(), "last_login": ""})
     except ValueError:
         raise AdminError("Email này đã có tài khoản.")
+    _set_must_change(store, new_id, True)
     _safe_log(store, actor["email"], "admin.create_user", email, f"role={role}")
     return pw
 

@@ -2,12 +2,13 @@
 Chạy:  streamlit run app.py"""
 import functools
 import html
+import importlib
 import io
 import json
 import re
 import time
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 
 import pandas as pd
 import plotly.express as px
@@ -18,9 +19,43 @@ import auth
 import db
 import services as sv
 import ui
-from db import STATUS_LABEL, TRANSITIONS
-from services import vnd
-from ui import status_txt
+
+
+# ---------- Tự kiểm tra các file mã nguồn có cùng phiên bản không ----------
+_NEED = {  # các hàm mới nhất mà app.py cần ở từng file
+    ui: ("logo_pil", "logo_img", "splash_html", "SLOGAN", "status_txt"),
+    auth: ("request_reset", "pending_resets", "RESET_SENT", "must_change", "announcement"),
+    sv: ("run_auto_reconcile", "sample_files", "vnd", "kpis"),
+    db: ("get_setting", "set_setting", "refresh_overdue", "STATUS_LABEL", "TRANSITIONS"),
+    admin_ui: ("page_users", "page_logs", "page_system", "page_dashboard"),
+}
+
+
+def _outdated():
+    """Tên các file còn cũ. Nếu máy chủ chỉ đang giữ bản cũ trong bộ nhớ thì tự nạp lại bản mới."""
+    bad = []
+    for mod, names in _NEED.items():
+        if all(hasattr(mod, n) for n in names):
+            continue
+        try:
+            importlib.invalidate_caches()
+            importlib.reload(mod)
+        except Exception:
+            pass
+        if not all(hasattr(mod, n) for n in names):
+            bad.append(mod.__name__ + ".py")
+    return bad
+
+
+_OLD = _outdated()
+if _OLD:
+    st.error("Ứng dụng đang được cập nhật dở: các file sau trên máy chủ còn là bản cũ: **" + ", ".join(_OLD)
+             + "**. Quản trị viên hãy tải bản mới của các file này lên GitHub, rồi vào Manage app → Reboot app.", icon="🔄")
+    st.stop()
+
+from db import STATUS_LABEL, TRANSITIONS  # noqa: E402
+from services import vnd  # noqa: E402
+from ui import status_txt  # noqa: E402
 
 try:  # ép giao diện sáng kể cả khi trình duyệt hoặc hệ điều hành đang ở chế độ tối
     from streamlit import config as _cfg
@@ -88,10 +123,6 @@ def flash(msg, kind="success"):
 
 
 def show_flash():
-    cel = st.session_state.pop("_celebrate", None)
-    if cel:
-        st.balloons()
-        st.toast(cel, icon="🎉")
     for kind, msg in st.session_state.pop("_flash", []):
         getattr(st, kind)(msg, icon={"success": "✅", "error": "⛔", "warning": "⚠️", "info": "ℹ️"}.get(kind))
 
@@ -677,105 +708,8 @@ def period_range_ui(prefix, host=None):
 
 
 
-# ---------- Phần sinh động của trang Tổng quan ----------
-GOAL_DEFAULT = 20_000_000
-
-
-def _greeting():
-    h = datetime.now(timezone(timedelta(hours=7))).hour
-    return "Chào buổi sáng" if 5 <= h < 11 else "Chào buổi trưa" if h < 14 else "Chào buổi chiều" if h < 18 else "Chào buổi tối"
-
-
-def health_score(k):
-    """Điểm 0-100: 60% tỷ lệ tiền đã thực nhận + 40% mức độ không trễ hạn (tính trên doanh thu phát sinh)."""
-    g = k["generated"]
-    if g <= 0:
-        return 0, "Chưa có dữ liệu"
-    s = round(100 * (0.6 * min(k["received"] / g, 1) + 0.4 * (1 - min(k["overdue"] / g, 1))))
-    return s, "Khỏe mạnh 💪" if s >= 75 else "Cần chú ý 👀" if s >= 50 else "Báo động 🚨"
-
-
-def month_received(df_all):
-    m = date.today().strftime("%Y-%m")
-    if df_all.empty:
-        return 0.0
-    d = df_all[(df_all["status"] != "CANCELLED") & (df_all["paid_date"].fillna("").str[:7] == m)]
-    return float(d["received_amount"].sum())
-
-
-def insight_text(df_all, k):
-    n_over = int((df_all["status"] == "OVERDUE").sum())
-    n_rec = int((df_all["status"] == "PAID_UNRECONCILED").sum())
-    rate = k["received"] / k["generated"] * 100 if k["generated"] else 0
-    parts = [f"Bạn đã thực nhận <b>{vnd(k['received'])}</b>, tương đương <b>{rate:.0f}%</b> doanh thu phát sinh."]
-    if n_over:
-        parts.append(f"Có <b>{n_over} khoản trễ hạn</b> nên nhắc đối tác sớm.")
-    elif n_rec:
-        parts.append(f"Có <b>{n_rec} khoản</b> đã trả nhưng chưa đối soát.")
-    else:
-        parts.append("Không có khoản nào trễ hạn, dòng tiền đang rất gọn gàng ✨")
-    return " ".join(parts)
-
-
-@ctx_dialog("Đặt mục tiêu thu nhập tháng")
-def dlg_goal():
-    cur = float(db.get_setting("monthly_goal", GOAL_DEFAULT) or GOAL_DEFAULT)
-    v = st.number_input("Số tiền muốn thực nhận mỗi tháng (đ)", min_value=0.0, value=cur, step=1_000_000.0, format="%.0f")
-    st.caption("Mục tiêu tính trên số tiền đã thực sự về tài khoản trong tháng.")
-    if st.button("Lưu mục tiêu", type="primary", width="stretch"):
-        db.set_setting("monthly_goal", str(v))
-        flash("Đã cập nhật mục tiêu tháng 🎯")
-        st.rerun()
-
-
-def dashboard_hero(df_all):
-    u = st.session_state["user"]
-    k = sv.kpis(df_all)
-    score, label = health_score(k)
-    with st.container(key="cf_hero"):
-        c = st.columns([3.6, 1.2], vertical_alignment="center")
-        with c[0]:
-            st.markdown(f'<div class="cf-hi">{_greeting()}, {html.escape(u["name"])} <span class="wave">👋</span></div>'
-                        f'<div class="cf-insight">{insight_text(df_all, k)}</div>', unsafe_allow_html=True)
-            b = st.columns([1.3, 1.1, 1.1, 2], gap="small")
-            if b[0].button("＋ Thêm khoản thu", key="hero_add"):
-                dlg_income_add()
-            b[1].button("Đối soát", key="hero_rec", icon=":material/fact_check:", on_click=go, args=(P_REC,))
-            b[2].button("Báo cáo", key="hero_rep", icon=":material/bar_chart:", on_click=go, args=(P_REP,))
-        c[1].markdown(ui.health_ring(score, label), unsafe_allow_html=True)
-
-
-def dashboard_goal_badges(df_all):
-    goal = float(db.get_setting("monthly_goal", GOAL_DEFAULT) or GOAL_DEFAULT)
-    rec_m = month_received(df_all)
-    live = df_all[df_all["status"] != "CANCELLED"]
-    items = [
-        ("🚀", "Khởi động", "Tạo khoản thu đầu tiên", len(live) >= 1),
-        ("🌐", "Đa nền tảng", "Có từ 3 nguồn thu", live["source"].nunique() >= 3),
-        ("🔍", "Thám tử đối soát", "Đối soát xong 3 khoản", int((live["status"] == "RECONCILED").sum()) >= 3),
-        ("💰", "Chục triệu", "Thực nhận từ 10 triệu", live["received_amount"].sum() >= 10_000_000),
-        ("🛡️", "Không trễ hạn", "Không còn khoản quá hạn", int((live["status"] == "OVERDUE").sum()) == 0),
-        ("🎯", "Về đích", "Đạt mục tiêu tháng", goal > 0 and rec_m >= goal),
-    ]
-    g = st.columns([1, 2.2], gap="medium")
-    with g[0], st.container(border=True):
-        a = st.columns([3, 1], vertical_alignment="center")
-        with a[0]:
-            ui.card_title(f"Mục tiêu tháng {date.today().month}")
-        if a[1].button("", key="goal_edit", icon=":material/edit:", help="Đổi mục tiêu"):
-            dlg_goal()
-        st.markdown(ui.goal_card(rec_m, goal, f"tháng {date.today().month}"), unsafe_allow_html=True)
-    with g[1], st.container(border=True):
-        n = sum(1 for i in items if i[3])
-        ui.card_title(f"Huy hiệu của bạn · {n}/{len(items)}")
-        st.markdown(ui.badges_html(items), unsafe_allow_html=True)
-
-
 def page_dashboard():
     df_all = get_df()
-    if not df_all.empty:
-        dashboard_hero(df_all)
-        st.write("")
     ui.page_title("Tổng quan thu nhập")
     t = st.columns([4.6, 1.9], vertical_alignment="center")
     sources = t[1].multiselect("Nguồn thu", sorted(df_all["source"].unique()) if not df_all.empty else [], key="d_src",
@@ -797,8 +731,6 @@ def page_dashboard():
     ui.gradient_kpi(g[2], "⏳", "Còn chờ thanh toán", vnd(k["waiting"]), "#fb923c", "#fdba74")
     ui.gradient_kpi(g[3], "🐷", "Đã thực nhận", vnd(k["received"]), "#22c55e", "#86efac",
                     ui.pct_change(k["received"], kp["received"]) if kp else None)
-    st.write("")
-    dashboard_goal_badges(df_all)
     st.write("")
     if df.empty:
         ui.empty_chart_note()
@@ -1121,8 +1053,6 @@ def page_recon():
     if c[1].button("Chạy đối soát", type="primary", disabled=pending == 0, key="run_recon"):
         r = sv.run_auto_reconcile(st.session_state.get("rc_tol", 3.0), st.session_state.get("rc_win", 10))
         flash(f"**{r['matched']}** tự ghép · **{r['review']}** cần kiểm tra · **{r['unmatched']}** không khớp khoản nào.")
-        if r["matched"]:
-            st.session_state["_celebrate"] = f"Tự ghép thành công {r['matched']} khoản 🎉"
         st.rerun()
     c[2].caption(f"{n_new} chờ đối soát · {n_rev} cần kiểm tra · {n_ok} đã khớp")
 

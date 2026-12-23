@@ -55,6 +55,10 @@ def logo_img(size=44, cls="", radius=None):
 SPLASH_CSS = """
 <style>
 [data-testid="stSidebar"],[data-testid="stHeader"],[data-testid="stSidebarCollapsedControl"]{display:none !important}
+/* vừa đăng xuất: ẩn ngay menu, hộp thoại, thông báo và nội dung trang cũ còn sót */
+[data-baseweb="popover"],[data-testid="stPopoverBody"],[data-baseweb="tooltip"],[data-testid="stDialog"],[data-testid="stToastContainer"]{display:none !important}
+[data-testid="stMain"]{visibility:hidden}[data-testid="stMain"] *:not(.cf-splash):not(.cf-splash *){visibility:hidden !important}
+.cf-splash{visibility:visible}
 .cf-splash{position:fixed;inset:0;z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;
   background:radial-gradient(1200px 700px at 50% 38%,#1b2a8a 0%,#0b1150 45%,#030628 100%);color:#fff;overflow:hidden;
   font-family:'Quicksand','Segoe UI',sans-serif;animation:cfOut .6s ease-in 4.5s forwards}

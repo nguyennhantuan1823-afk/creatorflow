@@ -234,6 +234,10 @@ def force_change_screen(user):
 
 def auth_screen():
     ui.inject_css()
+    # màn hình đăng nhập không có menu thả xuống: ẩn menu tài khoản còn sót khi vừa đăng xuất
+    st.markdown('<style>[data-testid="stPopoverBody"]{display:none !important}'
+                '@keyframes cfAuth{from{opacity:0}to{opacity:1}}[data-testid="stMain"]{animation:cfAuth .35s ease-out .25s both}</style>',
+                unsafe_allow_html=True)
     st.markdown(f'<div class="cf-logo">{ui.logo_img(46)}<div>CreatorFlow<small>{ui.SLOGAN}</small></div></div>',
                 unsafe_allow_html=True)
     left, right = st.columns([1.25, 1], gap="large")
@@ -1539,8 +1543,7 @@ def splash():
     """Màn hình chào (logo + slogan) hiện một lần mỗi phiên, khoảng 5 giây rồi vào màn hình đăng nhập."""
     holder = st.empty()
     holder.markdown(ui.splash_html(), unsafe_allow_html=True)
-    time.sleep(SPLASH_SECONDS)
-    holder.empty()
+    time.sleep(SPLASH_SECONDS)  # giữ nguyên lớp phủ, màn hình đăng nhập sẽ thay thế nó (không lộ trang cũ)
     st.session_state["splash_done"] = True
 
 

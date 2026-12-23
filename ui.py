@@ -240,6 +240,7 @@ button[data-variant="segmented_control"][data-selected="true"] p{color:@D@ !impo
 .react-aria-SelectionIndicator{background-color:@M@ !important}
 [data-testid="stProgress"] [role="progressbar"]>div>div{background:@M@}
 
+
 /* ---- khác ---- */
 .cf-words{background:#ecfdf5;border-left:4px solid #10b981;border-radius:8px;padding:8px 12px;font-size:.92rem;margin:2px 0 8px}
 .cf-step{display:inline-block;background:@M@;color:#fff;border-radius:99px;padding:1px 10px;font-size:.78rem;font-weight:700;margin-right:6px}
@@ -272,7 +273,8 @@ button[data-variant="segmented_control"][data-selected="true"] p{color:@D@ !impo
 [data-baseweb="popover"] [role="listbox"],[data-baseweb="menu"]{background:#fff !important}
 [data-baseweb="popover"] li,[data-baseweb="menu"] li{color:#1f1b2e !important}
 [data-testid="stExpander"] summary,[data-testid="stExpander"] summary p{color:#1f1b2e}
-[data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{color:#6b6480}
+[data-testid="stMain"] [data-testid="stCaptionContainer"],[data-testid="stDialog"] [data-testid="stCaptionContainer"]{color:#3f3856 !important;opacity:1 !important}
+[data-testid="stMain"] [data-testid="stCaptionContainer"] p,[data-testid="stDialog"] [data-testid="stCaptionContainer"] p{color:#3f3856 !important;font-weight:500}
 
 /* ---- thanh bên: nút mở lại luôn thấy được ---- */
 [data-testid="stExpandSidebarButton"],[data-testid="stSidebarCollapsedControl"]{display:flex !important;visibility:visible !important;opacity:1 !important;z-index:1000}

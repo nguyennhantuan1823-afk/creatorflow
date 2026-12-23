@@ -1034,6 +1034,19 @@ def page_payments():
             status_actions(iid, f"pay_{iid}")
 
 
+def recon_note(text):
+    """Lý do cần kiểm tra của một giao dịch, hiển thị thành nhãn màu chữ đậm cho dễ đọc."""
+    if "thiếu" in text.lower():
+        icon, fg, bg, bd = "⚠️", "#8a3b00", "#fff1d6", "#f5b041"
+    elif "Không tìm thấy" in text:
+        icon, fg, bg, bd = "❌", "#9b1c1c", "#fde8e8", "#f19999"
+    else:
+        icon, fg, bg, bd = "🔎", "#1e40af", "#e3ecff", "#93b4f8"
+    text = html.escape(re.sub(r"(?<=\d),(?=\d{3})", ".", text)).replace(" | ", " · ")
+    return (f'<div style="display:inline-block;margin:2px 0 6px;padding:6px 14px;border-radius:10px;font-size:1rem;'
+            f'font-weight:700;line-height:1.45;color:{fg};background:{bg};border:1px solid {bd}">{icon} {text}</div>')
+
+
 # ---------- Đối soát ----------
 def page_recon():
     ui.page_title("Đối soát", "Khớp khoản thu với giao dịch trên sao kê ngân hàng.")
@@ -1127,7 +1140,7 @@ def page_recon():
             st.markdown(f"**{pd.to_datetime(t['txn_date']):%d/%m/%Y} · {vnd(t['amount'])}** — "
                         f"{t['description'] or '(không có nội dung)'}")
             if t["suggestion"]:
-                st.caption(f"💡 {t['suggestion']}")
+                st.markdown(recon_note(t["suggestion"]), unsafe_allow_html=True)
             if open_incs.empty:
                 st.caption("Chưa có khoản thu nào đang chờ tiền để ghép.")
                 continue
